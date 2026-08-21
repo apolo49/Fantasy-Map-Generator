@@ -76,6 +76,9 @@ pub struct GenerationOptions {
     /// Orbital calendar driving seasonality; Earth by default, fully
     /// configurable for alien worlds.
     pub calendar: crate::climate::WorldCalendar,
+    /// Iteration budget for the depression-filling pass in river
+    /// generation (JS `resolveDepressionsSteps`, default 250).
+    pub depression_resolution_steps: u32,
 }
 
 impl Default for GenerationOptions {
@@ -84,6 +87,7 @@ impl Default for GenerationOptions {
             lake_elevation_limit: 80,
             height_exponent: 1.5,
             calendar: crate::climate::WorldCalendar::earth(),
+            depression_resolution_steps: 250,
         }
     }
 }

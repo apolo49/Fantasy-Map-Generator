@@ -111,6 +111,22 @@ pub struct Climate {
     pub distance_to_ocean_cells: Vec<f32>,
 }
 
+/// Annual precipitation total for a grid cell, in millimetres.
+///
+/// The hydrology and biome passes consume this instead of the JS-era
+/// single-value `prec` column.
+#[must_use]
+pub fn annual_precipitation_mm(climate: &Climate, cell_index: usize) -> f64 {
+    let mean_monthly = climate.precipitation_mm.annual_mean(cell_index);
+    f64::from(mean_monthly) * climate.precipitation_mm.month_count() as f64
+}
+
+/// Annual-mean surface temperature for a grid cell, degrees Celsius.
+#[must_use]
+pub fn annual_mean_temperature_celsius(climate: &Climate, cell_index: usize) -> f32 {
+    climate.temperature.annual_mean(cell_index)
+}
+
 /// Run the full climate simulation over a marked-up grid.
 ///
 /// Populates [`Climate`] with monthly temperature, insolation, and

@@ -34,12 +34,12 @@ pub struct PackCells {
     pub coast_distances: Vec<i8>,
     /// Owning ocean/lake/island feature id (JS `f`).
     pub feature_ids: Vec<u32>,
-    /// Harbor suitability: `-1` unusable, `1` fresh/saltwater haven
-    /// availability tier (JS `harbor`); filled by burg placement.
-    pub harbor_tiers: Vec<i8>,
-    /// Direction index of the nearest haven neighbor (JS `haven`);
-    /// filled by burg placement.
-    pub haven_directions: Vec<u8>,
+    /// Cell id of the nearest water neighbor for coastal land; `0`
+    /// when the cell is not coastal or has no haven (JS `haven`).
+    pub haven_cells: Vec<u32>,
+    /// Number of water neighbors for a coastal cell (JS `harbor`);
+    /// `1` marks a safe harbor, higher counts are open coast.
+    pub water_neighbor_counts: Vec<u8>,
     /// Id of the burg settled on the cell, `0` when none (JS `burg`).
     pub burg_ids: Vec<u32>,
     /// Owning culture id (JS `culture`); filled by culture expansion.
@@ -55,8 +55,13 @@ pub struct PackCells {
     /// Rural population in inhabitants (JS `pop`).
     pub rural_population: Vec<f32>,
     /// River flux accumulated from precipitation (JS `fl`); filled by
-    /// river generation.
-    pub river_fluxes: Vec<u16>,
+    /// river generation. `f32` diverges from JS's Uint16 to avoid
+    /// silent wraparound on large maps.
+    pub river_fluxes: Vec<f32>,
+    /// Id of the river flowing through the cell, `0` when none (JS `r`).
+    pub river_ids: Vec<u32>,
+    /// Flux arriving via confluences at this cell (JS `conf`).
+    pub confluence_fluxes: Vec<f32>,
     /// Population-suitability score driving placement ranks (JS `s`).
     pub suitability_scores: Vec<f32>,
 }
@@ -76,10 +81,6 @@ impl PackCells {
 }
 
 /// The refined graph plus every generated entity collection.
-///
-/// Fields for cultures, states, burgs, provinces, religions, rivers,
-/// markers, zones, and military units are appended in Phase 1 as their
-/// types are ported; the cell storage is complete now.
 #[derive(Default, Debug, Clone)]
 pub struct Pack {
     /// Refined cell storage.
@@ -88,6 +89,37 @@ pub struct Pack {
     pub vertices: Vertices,
     /// Features discovered on the refined graph.
     pub features: FeatureCollection,
+    /// Rivers flowing through the pack, ordered by id (1-based; slot
+    /// alignment via [`River::index`]).
+    pub rivers: Vec<River>,
+}
+
+/// One named river system: source-to-mouth cell chain plus geometry.
+#[derive(Debug, Clone, Default)]
+pub struct River {
+    /// Numeric identifier; position inside [`Pack::rivers`].
+    pub index: u32,
+    /// First (highest) cell of the main stem.
+    pub source_cell: u32,
+    /// Last land cell before the river reaches water or the map edge.
+    pub mouth_cell: u32,
+    /// Water discharge at the mouth, in model flux units.
+    pub discharge: f32,
+    /// Approximate polyline length in map units.
+    pub length: f64,
+    /// Mouth width in kilometres derived from discharge.
+    pub width_km: f64,
+    /// Width scaling applied by `define_rivers` (main stem vs tributary).
+    pub width_factor: f64,
+    /// Width at the source before accumulation.
+    pub source_width: f64,
+    /// Id of the parent river this one joins, `0` when none.
+    pub parent_index: u32,
+    /// Main-stem cells from source to mouth (`-1` sentinel means off-map).
+    pub cells: Vec<i32>,
+    /// Meandered polyline points `(x, y, flux)` used for rendering and
+    /// length measurement.
+    pub points: Vec<(f64, f64, f32)>,
 }
 
 impl Pack {
