@@ -13,6 +13,7 @@
 //!
 //! Purely logical data: numeric fields and classification enums only.
 
+pub mod calendar;
 pub mod circulation;
 pub mod classification;
 pub mod humidity;
