@@ -120,6 +120,7 @@ fn build_pack_voronoi(
         grid_cell_indices: grid_references,
         neighboring_cells: voronoi.cells.neighboring_cells,
         corner_vertices: voronoi.cells.corner_vertices,
+        border_flags: voronoi.cells.border_flags,
         heights,
         ..PackCells::default()
     };

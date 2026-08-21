@@ -5,6 +5,7 @@
 
 pub mod biomes;
 pub mod features;
+pub mod markup_pack;
 pub mod names;
 pub mod regraph;
 pub mod voronoi;

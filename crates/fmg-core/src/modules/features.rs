@@ -244,7 +244,7 @@ impl FeatureCollection {
 /// marked or `limit` is reached. This is the JavaScript `markup`
 /// helper; it fills both the deep-water rings and (on the pack) the
 /// inland-depth rings.
-fn expand_distance_field(
+pub fn expand_distance_field(
     field: &mut [i8],
     neighboring_cells: &[Vec<u32>],
     start: i8,

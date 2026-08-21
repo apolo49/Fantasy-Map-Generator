@@ -34,6 +34,8 @@ pub struct PackCells {
     pub coast_distances: Vec<i8>,
     /// Owning ocean/lake/island feature id (JS `f`).
     pub feature_ids: Vec<u32>,
+    /// Whether the cell touches the pack boundary rectangle.
+    pub border_flags: Vec<bool>,
     /// Cell id of the nearest water neighbor for coastal land; `0`
     /// when the cell is not coastal or has no haven (JS `haven`).
     pub haven_cells: Vec<u32>,
