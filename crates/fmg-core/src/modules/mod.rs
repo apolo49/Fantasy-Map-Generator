@@ -9,4 +9,5 @@ pub mod lakes;
 pub mod markup_pack;
 pub mod names;
 pub mod regraph;
+pub mod river_generator;
 pub mod voronoi;
