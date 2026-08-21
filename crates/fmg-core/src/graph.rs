@@ -22,7 +22,7 @@ pub struct Grid {
     /// Requested cell count driving [`Self::spacing`].
     cells_desired: u32,
     /// Points ringing the map used to clip edge cells.
-    boundary: Vec<Point>,
+    pub boundary: Vec<Point>,
     /// Interior cell seed points, row-major from top-left.
     pub points: Vec<Point>,
     /// Lattice columns implied by spacing (JS `cellsX`).

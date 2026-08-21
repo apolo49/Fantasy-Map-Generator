@@ -66,16 +66,16 @@ function getNumberInRange(r) {
     ERROR && console.error("Range value should be a string", r);
     return 0;
   }
-  if (!isNaN(+r)) return ~~r + +P(r - ~~r);
+  if (!Number.isNaN(+r)) return ~~r + +P(r - ~~r);
   const sign = r[0] === "-" ? -1 : 1;
-  if (isNaN(+r[0])) r = r.slice(1);
+  if (Number.isNaN(+r[0])) r = r.slice(1);
   const range = r.includes("-") ? r.split("-") : null;
   if (!range) {
     ERROR && console.error("Cannot parse the number. Check the format", r);
     return 0;
   }
   const count = rand(range[0] * sign, +range[1]);
-  if (isNaN(count) || count < 0) {
+  if (Number.isNaN(count) || count < 0) {
     ERROR && console.error("Cannot parse number. Check the format", r);
     return 0;
   }

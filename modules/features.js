@@ -1,6 +1,6 @@
 "use strict";
 
-window.Features = (function () {
+window.Features = (() => {
   const DEEPER_LAND = 3;
   const LANDLOCKED = 2;
   const LAND_COAST = 1;

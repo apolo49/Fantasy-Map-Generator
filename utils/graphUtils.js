@@ -26,6 +26,7 @@ function generateGrid() {
 function placePoints() {
   TIME && console.time("placePoints");
   const cellsDesired = +byId("pointsInput").dataset.cells;
+  // console.log(byId("pointsInput"));
   const spacing = rn(Math.sqrt((graphWidth * graphHeight) / cellsDesired), 2); // spacing between points before jirrering
 
   const boundary = getBoundaryPoints(graphWidth, graphHeight, spacing);
@@ -48,7 +49,8 @@ function calculateVoronoi(points, boundary) {
   const voronoi = new Voronoi(delaunay, allPoints, points.length);
 
   const cells = voronoi.cells;
-  cells.i = createTypedArray({maxValue: points.length, length: points.length}).map((_, i) => i); // array of indexes
+  cells.i = createTypedArray({maxValue: points.length, length: points.length}).map((e, i) => { return i}); // array of indexes
+  // console.log(cells)
   const vertices = voronoi.vertices;
   TIME && console.timeEnd("calculateVoronoi");
 
@@ -68,6 +70,7 @@ function getBoundaryPoints(width, height, spacing) {
   for (let i = 0.5; i < numberX; i++) {
     let x = Math.ceil((w * i) / numberX + offset);
     points.push([x, offset], [x, h + offset]);
+
   }
 
   for (let i = 0.5; i < numberY; i++) {

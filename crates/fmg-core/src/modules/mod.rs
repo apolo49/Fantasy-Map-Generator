@@ -6,4 +6,5 @@
 pub mod biomes;
 pub mod features;
 pub mod names;
+pub mod regraph;
 pub mod voronoi;

@@ -567,17 +567,17 @@ function invokeActiveZooming() {
 
 // add drag to upload logic, pull request from @evyatron
 void (function addDragToUpload() {
-  document.addEventListener("dragover", function (e) {
+  document.addEventListener("dragover", (e) => {
     e.stopPropagation();
     e.preventDefault();
     byId("mapOverlay").style.display = null;
   });
 
-  document.addEventListener("dragleave", function (e) {
+  document.addEventListener("dragleave", (e) => {
     byId("mapOverlay").style.display = "none";
   });
 
-  document.addEventListener("drop", function (e) {
+  document.addEventListener("drop", (e) => {
     e.stopPropagation();
     e.preventDefault();
 
@@ -626,7 +626,7 @@ async function generate(options) {
     randomizeOptions();
 
     if (shouldRegenerateGrid(grid, precreatedSeed)) grid = precreatedGraph || generateGrid();
-    else delete grid.cells.h;
+    else grid.cells.h = undefined;
     grid.cells.h = await HeightmapGenerator.generate(grid);
     pack = {}; // reset pack
 
@@ -1233,7 +1233,7 @@ function showStatistics() {
   INFO && console.info(stats);
 }
 
-const regenerateMap = debounce(async function (options) {
+const regenerateMap = debounce(async (options) => {
   WARN && console.warn("Generate new random map");
 
   const cellsDesired = +byId("pointsInput").dataset.cells;

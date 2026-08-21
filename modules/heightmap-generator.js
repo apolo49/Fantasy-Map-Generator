@@ -1,6 +1,6 @@
 "use strict";
 
-window.HeightmapGenerator = (function () {
+window.HeightmapGenerator = (() => {
   let grid = null;
   let heights = null;
   let blobPower;
@@ -61,7 +61,7 @@ window.HeightmapGenerator = (function () {
     });
   };
 
-  const generate = async function (graph) {
+  const generate = async (graph) => {
     TIME && console.time("defineHeightmap");
     const id = byId("templateInput").value;
 
@@ -448,6 +448,7 @@ window.HeightmapGenerator = (function () {
   };
 
   const modify = (range, add, mult, power) => {
+    console.log(`HERE: ${add}`)
     const min = range === "land" ? 20 : range === "all" ? 0 : +range.split("-")[0];
     const max = range === "land" || range === "all" ? 100 : +range.split("-")[1];
     const isLand = min === 20;
@@ -457,7 +458,7 @@ window.HeightmapGenerator = (function () {
 
       if (add) h = isLand ? Math.max(h + add, 20) : h + add;
       if (mult !== 1) h = isLand ? (h - 20) * mult + 20 : h * mult;
-      if (power) h = isLand ? (h - 20) ** power + 20 : h ** power;
+      if (power) h = (isLand ? (h - 20) ** power + 20 : h ** power);
       return lim(h);
     });
   };

@@ -1,6 +1,7 @@
+// biome-ignore lint/suspicious/noRedundantUseStrict: <explanation>
 "use strict";
 
-window.Biomes = (function () {
+window.Biomes = (() => {
   const MIN_LAND_HEIGHT = 20;
 
   const getDefault = () => {

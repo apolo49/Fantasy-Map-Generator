@@ -1,6 +1,6 @@
 "use strict";
 
-window.Zones = (function () {
+window.Zones = (() => {
   const config = {
     invasion: {quantity: 2, generate: addInvasion}, // invasion of enemy lands
     rebels: {quantity: 1.5, generate: addRebels}, // rebels along a state border
@@ -15,12 +15,13 @@ window.Zones = (function () {
     tsunami: {quantity: 1, generate: addTsunami} // tsunami starting near coast
   };
 
-  const generate = function (globalModifier = 1) {
+  const generate = (globalModifier = 1) => {
     TIME && console.time("generateZones");
 
     const usedCells = new Uint8Array(pack.cells.i.length);
     pack.zones = [];
 
+    // biome-ignore lint/complexity/noForEach: <explanation>
     Object.values(config).forEach(type => {
       const expectedNumber = type.quantity * globalModifier;
       let number = gauss(expectedNumber, expectedNumber / 2, 0, 100);
@@ -35,8 +36,7 @@ window.Zones = (function () {
 
     const ongoingConflicts = states
       .filter(s => s.i && !s.removed && s.campaigns)
-      .map(s => s.campaigns)
-      .flat()
+      .flatMap(s => s.campaigns)
       .filter(c => !c.end);
     if (!ongoingConflicts.length) return;
     const {defender, attacker} = ra(ongoingConflicts);
@@ -59,6 +59,7 @@ window.Zones = (function () {
       invasionCells.push(cellId);
       if (invasionCells.length >= maxCells) break;
 
+      // biome-ignore lint/complexity/noForEach: <explanation>
       cells.c[cellId].forEach(neibCellId => {
         if (usedCells[neibCellId]) return;
         if (cells.state[neibCellId] !== defender) return;
@@ -83,7 +84,7 @@ window.Zones = (function () {
       Raid: 1,
       Skirmishes: 1
     });
-    const name = getAdjective(states[attacker].name) + " " + subtype;
+    const name = `${getAdjective(states[attacker].name)} ${subtype}`;
 
     pack.zones.push({i: pack.zones.length, name, type: "Invasion", cells: invasionCells, color: "url(#hatch1)"});
   }
