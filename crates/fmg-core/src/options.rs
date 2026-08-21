@@ -73,10 +73,9 @@ pub struct GenerationOptions {
     /// Sea-level-to-mountain height curve exponent (JS
     /// `heightExponentInput`, default 1.5).
     pub height_exponent: f64,
-    /// Global precipitation multiplier percent (JS `precInput`).
-    pub precipitation_percent: u16,
-    /// Prevailing wind angle per 30-degree latitude tier, from north.
-    pub wind_directions: [u16; 6],
+    /// Orbital calendar driving seasonality; Earth by default, fully
+    /// configurable for alien worlds.
+    pub calendar: crate::climate::WorldCalendar,
 }
 
 impl Default for GenerationOptions {
@@ -84,8 +83,7 @@ impl Default for GenerationOptions {
         Self {
             lake_elevation_limit: 80,
             height_exponent: 1.5,
-            precipitation_percent: 100,
-            wind_directions: [225, 45, 225, 315, 135, 315],
+            calendar: crate::climate::WorldCalendar::earth(),
         }
     }
 }

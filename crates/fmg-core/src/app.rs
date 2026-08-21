@@ -164,41 +164,13 @@ impl App {
             coordinates.longitude_east
         );
 
-        crate::pipeline::calculate_temperatures(
+        crate::climate::simulate(
             &mut self.state.grid,
             &coordinates,
-            self.options.equator_temperature_celsius,
-            self.options.north_pole_temperature_celsius,
-            self.options.south_pole_temperature_celsius,
+            &self.options,
+            &self.generation.calendar,
             self.generation.height_exponent,
             graph_height,
-        );
-        let coldest = self
-            .state
-            .grid
-            .cells
-            .temperatures_celsius
-            .iter()
-            .copied()
-            .fold(f32::INFINITY, f32::min);
-        let warmest = self
-            .state
-            .grid
-            .cells
-            .temperatures_celsius
-            .iter()
-            .copied()
-            .fold(f32::NEG_INFINITY, f32::max);
-        info!("Temperatures span {coldest:.0} to {warmest:.0} degrees C");
-
-        let desired_cells = self.state.desired_cell_count();
-        crate::pipeline::generate_precipitation(
-            &mut self.state.grid,
-            &coordinates,
-            &self.generation,
-            desired_cells,
-            graph_height,
-            &mut self.rng,
         );
         self.state.map_coordinates = coordinates;
 

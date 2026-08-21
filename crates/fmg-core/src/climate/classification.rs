@@ -52,7 +52,7 @@ pub fn potential_evapotranspiration_mm(climate: &Climate, cell_index: usize) -> 
 }
 
 /// Holdridge latitudinal regions by biotemperature band.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LatitudinalRegion {
     /// Below 1.5 degrees biotemperature.
     Polar,
@@ -106,7 +106,7 @@ impl LatitudinalRegion {
 
 /// Holdridge humidity provinces by potential-evapotranspiration ratio,
 /// each boundary doubling per the original hexagonal chart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HumidityProvince {
     /// PER below 0.125.
     Perhumid,

@@ -220,12 +220,15 @@ pub fn simulate_precipitation(
             walk_lane(grid, &lane, bucket, month_hint);
         }
 
-        // ITCZ convective enhancement multiplies advected rainfall.
+        // ITCZ deep convection adds a genuine rain core along the band
+        // (advected drizzle alone cannot build the observed equatorial
+        // maximum), plus a mild multiplicative enhancement nearby.
         let anchor_itcz = super::circulation::itcz_latitude(calendar, options, anchor_day);
         for (cell_id, point) in grid.points.iter().enumerate().take(cell_count) {
             let latitude = coordinates.latitude_at(point.y, f64::from(graph_height));
-            bucket[cell_id] =
-                (bucket[cell_id] as f64 * itcz_convective_bonus(anchor_itcz, latitude)) as f32;
+            let bonus = itcz_convective_bonus(anchor_itcz, latitude);
+            let convective_core = RAIN_SCALE_MM * 8.0 * (bonus - 1.0) / 3.5;
+            bucket[cell_id] = (bucket[cell_id] as f64 * bonus + convective_core) as f32;
         }
     }
 

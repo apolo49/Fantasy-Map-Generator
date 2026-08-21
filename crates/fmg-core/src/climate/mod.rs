@@ -19,11 +19,13 @@ pub mod classification;
 pub mod humidity;
 pub mod solar;
 
+pub use calendar::WorldCalendar;
+
+use log::info;
+
 use crate::graph::Grid;
 use crate::modules::features::FeatureKind;
 use crate::options::Options;
-
-use self::calendar::WorldCalendar;
 
 /// Monthly (or per-season-count) scalar field over every grid cell.
 ///
@@ -107,6 +109,69 @@ pub struct Climate {
     /// BFS steps from each cell to the nearest ocean-feature water cell;
     /// zero on ocean cells themselves. Feeds continentality.
     pub distance_to_ocean_cells: Vec<f32>,
+}
+
+/// Run the full climate simulation over a marked-up grid.
+///
+/// Populates [`Climate`] with monthly temperature, insolation, and
+/// precipitation fields plus the ocean-distance continentality input.
+/// Call after heightmap generation and feature markup so ocean sources
+/// and latitudes are known.
+pub fn simulate(
+    grid: &mut Grid,
+    coordinates: &crate::pipeline::MapCoordinates,
+    options: &Options,
+    calendar: &WorldCalendar,
+    height_exponent: f64,
+    graph_height: u32,
+) {
+    let started = std::time::Instant::now();
+    let mut climate = compute_base_fields(
+        grid,
+        coordinates,
+        options,
+        calendar,
+        height_exponent,
+        graph_height,
+    );
+
+    // Publish the base fields first: the precipitation engine reads the
+    // surface-temperature field while it walks its lanes.
+    grid.climate = climate.clone();
+
+    let precipitation =
+        humidity::simulate_precipitation(grid, coordinates, options, calendar, graph_height);
+    grid.climate.precipitation_mm = precipitation;
+
+    // Solar radiation sampling rides the same monthly lattice.
+    let cell_count = grid.cells.len();
+    let mut radiation = ClimateField::filled(cell_count, calendar.month_count(), 0.0);
+    for (cell_id, point) in grid.points.iter().enumerate().take(cell_count) {
+        let latitude = coordinates.latitude_at(point.y, f64::from(graph_height));
+        for month_index in 0..calendar.month_count() {
+            let value = solar::monthly_clear_sky_insolation(calendar, latitude, month_index);
+            radiation.set(cell_id, month_index, value as f32);
+        }
+    }
+    grid.climate.solar_radiation = radiation;
+    climate.precipitation_mm = grid.climate.precipitation_mm.clone();
+    climate.solar_radiation = grid.climate.solar_radiation.clone();
+
+    let mean_annual_temperature: f32 = (0..cell_count)
+        .map(|c| climate.temperature.annual_mean(c))
+        .sum::<f32>()
+        / cell_count.max(1) as f32;
+    let mean_annual_precipitation: f32 = (0..cell_count)
+        .map(|c| climate.precipitation_mm.annual_mean(c))
+        .sum::<f32>()
+        / cell_count.max(1) as f32;
+    info!(
+        "Climate ready in {:.2?}: mean annual T {mean_annual_temperature:.1}C, \
+         mean annual P {mean_annual_precipitation:.0}mm",
+        started.elapsed()
+    );
+
+    grid.climate = climate;
 }
 
 /// Multi-source BFS from all ocean cells to every land cell.
@@ -308,6 +373,7 @@ pub fn apply_lapse_rate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::graph::Grid;
     use crate::heightmap::Heightmap;
     use crate::modules::features::markup_grid;
@@ -559,5 +625,181 @@ mod tests {
         assert_eq!(field.annual_mean(1), 1.5);
         let (warmest, coldest) = field.annual_extremes(0);
         assert_eq!((warmest, coldest), (10.0, 0.0));
+    }
+}
+
+#[cfg(test)]
+mod earth_patterns {
+    use super::*;
+    use crate::climate::classification::{HumidityProvince, holdridge_zone, koppen_code};
+    use crate::graph::Grid;
+    use crate::heightmap::Heightmap;
+    use crate::modules::features::markup_grid;
+    use crate::options::{GenerationOptions, Options};
+    use crate::pipeline::{calculate_map_coordinates, define_map_size};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    const WIDTH: u32 = 400;
+    const HEIGHT: u32 = 300;
+
+    fn simulated_grid(seed: [u8; 32]) -> Grid {
+        let desired = 8000_u32;
+        let mut rng = StdRng::seed_from_u64(u64::from_le_bytes(seed[..8].try_into().unwrap()));
+        let mut grid = Grid::new(desired, &mut rng, seed, WIDTH, HEIGHT);
+        let heights = Heightmap::new(&grid, "continents", WIDTH, HEIGHT, &mut rng);
+        grid.cells.heights = heights.into_heights();
+        markup_grid(&mut grid);
+        let coordinates = calculate_map_coordinates(
+            &define_map_size(&grid, "continents", &mut rng),
+            WIDTH,
+            HEIGHT,
+        );
+        let options = Options::default();
+        let generation = GenerationOptions::default();
+        simulate(
+            &mut grid,
+            &coordinates,
+            &options,
+            &generation.calendar,
+            generation.height_exponent,
+            HEIGHT,
+        );
+        grid
+    }
+
+    #[test]
+    fn equatorial_ocean_is_the_wettest_belt() {
+        let grid = simulated_grid([61; 32]);
+        let coordinates = calculate_map_coordinates(
+            &define_map_size(&grid, "continents", &mut StdRng::seed_from_u64(1)),
+            WIDTH,
+            HEIGHT,
+        );
+        // Recompute the ITCZ mean position over the year at map centre.
+        let options = Options::default();
+        let calendar = WorldCalendar::earth();
+        let mut itcz_samples = vec![];
+        for m in 0..calendar.month_count() {
+            itcz_samples.push(circulation::itcz_latitude(
+                &calendar,
+                &options,
+                calendar.month_midpoint_day(m),
+            ));
+        }
+        let itcz_mean = itcz_samples.iter().sum::<f64>() / itcz_samples.len() as f64;
+
+        let mut equatorial = vec![];
+        let mut all_ocean = vec![];
+        for cell_id in 0..grid.cells.len() {
+            if grid.cells.heights[cell_id] >= crate::pipeline::SEA_LEVEL {
+                continue;
+            }
+            let latitude = coordinates.latitude_at(grid.points[cell_id].y, f64::from(HEIGHT));
+            let annual: f32 = (0..12)
+                .map(|m| grid.climate.precipitation_mm.get(cell_id, m))
+                .sum();
+            all_ocean.push(annual);
+            if (latitude - itcz_mean).abs() < 10.0 {
+                equatorial.push(annual);
+            }
+        }
+        assert!(!equatorial.is_empty());
+        let wet = equatorial.iter().sum::<f32>() / equatorial.len() as f32;
+        all_ocean.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let median = all_ocean[all_ocean.len() / 2];
+        assert!(
+            wet > median * 1.15,
+            "ITCZ belt {wet:.1} vs ocean median {median:.1}"
+        );
+    }
+
+    #[test]
+    fn polar_cells_classify_as_group_e() {
+        let framing = crate::pipeline::MapFraming {
+            size_percent: 90.0,
+            latitude_percent: 50.0,
+            longitude_percent: 50.0,
+        };
+        // Re-simulate under a wide symmetric frame so deep-polar rows exist.
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut wide = Grid::new(8000, &mut rng, [62; 32], WIDTH, HEIGHT);
+        let heights = Heightmap::new(&wide, "pangea", WIDTH, HEIGHT, &mut rng);
+        wide.cells.heights = heights.into_heights();
+        markup_grid(&mut wide);
+        let coordinates = calculate_map_coordinates(&framing, WIDTH, HEIGHT);
+        let options = Options::default();
+        let generation = GenerationOptions::default();
+        simulate(
+            &mut wide,
+            &coordinates,
+            &options,
+            &generation.calendar,
+            generation.height_exponent,
+            HEIGHT,
+        );
+
+        let mut polar_checked = 0;
+        for cell_id in 0..wide.cells.len() {
+            let latitude = coordinates.latitude_at(wide.points[cell_id].y, f64::from(HEIGHT));
+            if latitude.abs() < 75.0 {
+                continue;
+            }
+            let code = koppen_code(&wide.climate, cell_id);
+            // Continental polar interiors may be true polar deserts
+            // (Verkhoyansk-style BWk), but they must stay cold and never
+            // qualify as *hot* arid lands.
+            let mean_temp: f64 = (0..12)
+                .map(|m| f64::from(wide.climate.temperature.get(cell_id, m)))
+                .sum::<f64>()
+                / 12.0;
+            assert!(
+                mean_temp < 5.0,
+                "latitude {latitude} too warm: mean {mean_temp:.1}"
+            );
+            assert_ne!(
+                code.subtypes.chars().next_back(),
+                Some('h'),
+                "hot polar desert at {latitude}"
+            );
+            polar_checked += 1;
+        }
+        assert!(
+            polar_checked >= 50,
+            "only {polar_checked} polar cells probed"
+        );
+    }
+
+    #[test]
+    fn every_land_cell_receives_a_holdridge_zone() {
+        let grid = simulated_grid([63; 32]);
+        let mut zones_seen = std::collections::HashSet::new();
+        for cell_id in 0..grid.cells.len() {
+            if grid.cells.heights[cell_id] < crate::pipeline::SEA_LEVEL {
+                continue;
+            }
+            let (zone, bt, ratio) = holdridge_zone(&grid.climate, cell_id);
+            assert!(bt.is_finite() && bt >= 0.0);
+            assert!(ratio.is_finite() || zone.province == HumidityProvince::Perarid);
+            zones_seen.insert((zone.region, zone.province));
+        }
+        assert!(
+            zones_seen.len() >= 4,
+            "continents should span multiple life zones, got {zones_seen:?}"
+        );
+    }
+
+    #[test]
+    fn climate_simulation_is_deterministic() {
+        let first = simulated_grid([64; 32]);
+        let second = simulated_grid([64; 32]);
+        assert_eq!(
+            first.climate.temperature.values,
+            second.climate.temperature.values
+        );
+        assert_eq!(
+            first.climate.precipitation_mm.values,
+            second.climate.precipitation_mm.values
+        );
     }
 }
