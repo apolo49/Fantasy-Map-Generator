@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/fmg-core", "crates/fmg-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.dependencies]
+delaunator = "1.0.2"
+geo-types = "0.7.17"
+log = "0.4"
+pretty_env_logger = "0.5"
+rand = "0.9.2"
+rgb = "0.8.52"
+rust_decimal = { version = "1.37.2", features = ["macros"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+
+[profile.release]
+debug = true

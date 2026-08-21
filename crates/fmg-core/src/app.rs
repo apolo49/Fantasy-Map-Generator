@@ -1,0 +1,260 @@
+//! Top-level generation orchestration (mirrors `main.js generate()`).
+//!
+//! The commented pipeline below is the porting roadmap: each step is
+//! uncommented as its module lands, keeping the binary runnable at all
+//! times.
+
+use std::time::Instant;
+
+use log::{debug, info};
+use rand::SeedableRng;
+use rand::rngs::StdRng;
+
+use crate::{
+    graph::Grid,
+    heightmap::Heightmap,
+    options::{GenerationOptions, Options},
+    utils::probability_utils::{generate_seed_bytes, seed_display_string},
+};
+
+/// Owns the full state of one generated map and drives the pipeline.
+pub struct App {
+    /// Seed, grid, and other cross-step state.
+    pub state: AppState,
+    /// Display-level settings (temperatures, era labels).
+    pub options: Options,
+    /// Generation knobs mirroring the JS dialog defaults.
+    pub generation: GenerationOptions,
+    /// Deterministic entropy source for the whole pipeline.
+    rng: StdRng,
+}
+
+/// Mutable generation state shared by pipeline steps.
+#[derive(Default)]
+pub struct AppState {
+    /// Entropy the current map was seeded with; `[0; 32]` until set.
+    seed: [u8; 32],
+    /// Requested coarse cell count.
+    desired_cell_count: u32,
+    /// Coarse generation grid.
+    pub grid: Grid,
+    /// Globe frame for the current map (zero until climate passes run).
+    pub map_coordinates: crate::pipeline::MapCoordinates,
+}
+
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            state: AppState::default(),
+            options: Options::default(),
+            generation: GenerationOptions::default(),
+            // All-zero seed keeps the default app deterministic until
+            // an explicit randomization is requested.
+            rng: StdRng::from_seed([0; 32]),
+        }
+    }
+}
+
+impl App {
+    /// Adopt a precreated seed or roll fresh entropy for one.
+    ///
+    /// An all-zero `precreated_seed` is the sentinel for "randomize";
+    /// anything else is used verbatim. Either way the RNG is reseeded
+    /// so subsequent draws follow from the chosen map seed.
+    fn set_seed(&mut self, precreated_seed: [u8; 32]) {
+        self.state.seed = if precreated_seed == [0; 32] {
+            info!("Seed sentinel detected; drawing fresh entropy");
+            generate_seed_bytes()
+        } else {
+            info!("Using caller-provided seed");
+            precreated_seed
+        };
+        self.rng = StdRng::from_seed(self.state.seed);
+        let display_seed = seed_display_string(&self.state.seed);
+        info!("Map Seed: {display_seed}");
+    }
+
+    /// Run the full generation pipeline end to end.
+    pub fn generate(&mut self) {
+        let pipeline_start = Instant::now();
+        info!("Map generation started");
+
+        self.set_seed([0; 32]); // TODO(phase-1): accept caller-provided seeds
+        let [graph_width, graph_height] = Options::graph_dimensions();
+        debug!(
+            "Graph canvas: {graph_width}x{graph_height} ({} cells)",
+            graph_width * graph_height
+        );
+
+        self.state.set_desired_cell_count(100_000);
+        info!(
+            "Building coarse grid for {} desired cells...",
+            self.state.desired_cell_count()
+        );
+        let grid_start = Instant::now();
+        self.state.grid = Grid::new(
+            self.state.desired_cell_count(),
+            &mut self.rng,
+            self.state.seed,
+            graph_width,
+            graph_height,
+        );
+        info!(
+            "Coarse grid ready in {:.2?}: {} points, lattice {}x{}",
+            grid_start.elapsed(),
+            self.state.grid.points.len(),
+            self.state.grid.cells_x(),
+            self.state.grid.cells_y()
+        );
+
+        const HEIGHTMAP_TEMPLATE_ID: &str = "continents";
+        info!("Generating heightmap '{HEIGHTMAP_TEMPLATE_ID}'...");
+        let heightmap_start = Instant::now();
+        let heights = Heightmap::new(
+            &self.state.grid,
+            HEIGHTMAP_TEMPLATE_ID,
+            graph_width,
+            graph_height,
+            &mut self.rng,
+        );
+        let heights = heights.into_heights();
+        self.state.grid.cells.heights = heights;
+
+        let cell_total = self.state.grid.cells.len();
+        let land_cells = self
+            .state
+            .grid
+            .cells
+            .heights
+            .iter()
+            .filter(|&&elevation| elevation >= 20)
+            .count();
+        info!(
+            "Heightmap ready in {:.2?}: {land_cells}/{cell_total} cells are land ({:.1}%)",
+            heightmap_start.elapsed(),
+            100.0 * land_cells as f64 / cell_total.max(1) as f64
+        );
+
+        crate::modules::features::markup_grid(&mut self.state.grid);
+        let feature_count = self.state.grid.features.len();
+        info!("Grid markup found {feature_count} features");
+
+        crate::pipeline::add_lakes_in_deep_depressions(
+            &mut self.state.grid,
+            self.generation.lake_elevation_limit,
+        );
+        crate::pipeline::open_near_sea_lakes(&mut self.state.grid, HEIGHTMAP_TEMPLATE_ID);
+
+        let framing = crate::pipeline::define_map_size(
+            &self.state.grid,
+            HEIGHTMAP_TEMPLATE_ID,
+            &mut self.rng,
+        );
+        let coordinates =
+            crate::pipeline::calculate_map_coordinates(&framing, graph_width, graph_height);
+        debug!(
+            "Map framing: size {}% lat {}% lon {}%",
+            framing.size_percent, framing.latitude_percent, framing.longitude_percent
+        );
+        info!(
+            "Map coordinates: lat [{:.1}, {:.1}] lon [{:.1}, {:.1}]",
+            coordinates.latitude_south,
+            coordinates.latitude_north,
+            coordinates.longitude_west,
+            coordinates.longitude_east
+        );
+
+        crate::pipeline::calculate_temperatures(
+            &mut self.state.grid,
+            &coordinates,
+            self.options.equator_temperature_celsius,
+            self.options.north_pole_temperature_celsius,
+            self.options.south_pole_temperature_celsius,
+            self.generation.height_exponent,
+            graph_height,
+        );
+        let coldest = self
+            .state
+            .grid
+            .cells
+            .temperatures_celsius
+            .iter()
+            .copied()
+            .fold(f32::INFINITY, f32::min);
+        let warmest = self
+            .state
+            .grid
+            .cells
+            .temperatures_celsius
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
+        info!("Temperatures span {coldest:.0} to {warmest:.0} degrees C");
+
+        let desired_cells = self.state.desired_cell_count();
+        crate::pipeline::generate_precipitation(
+            &mut self.state.grid,
+            &coordinates,
+            &self.generation,
+            desired_cells,
+            graph_height,
+            &mut self.rng,
+        );
+        self.state.map_coordinates = coordinates;
+
+        // Features.markupPack();
+        // create_default_ruler();
+
+        // Rivers.generate();
+        // Biomes.define();
+
+        // rank_cells();
+        // Cultures.generate();
+        // Cultures.expand();
+        // BurgsAndStates.generate();
+        // Routes.generate();
+        // BurgsAndStates.define_state_forms();
+        // Provinces.generate();
+        // Provinces.get_poles();
+        // BurgsAndStates.define_burg_features();
+
+        // Rivers.specify();
+        // Features.specify();
+
+        // Military.generate();
+        // Markers.generate();
+        // Zones.generate();
+
+        // draw_scale_bar();
+        // Names.get_map_name();
+
+        info!(
+            "Map generation finished in {:.2?}",
+            pipeline_start.elapsed()
+        );
+    }
+}
+
+impl AppState {
+    /// Requested coarse cell count.
+    #[must_use]
+    pub fn desired_cell_count(&self) -> u32 {
+        self.desired_cell_count
+    }
+
+    /// Set the requested coarse cell count.
+    pub fn set_desired_cell_count(&mut self, desired_cell_count: u32) {
+        if desired_cell_count > 100_000 {
+            info!("Requested cell count {desired_cell_count} exceeds 100,000; capping to 100,000");
+            self.desired_cell_count = 100_000;
+            return;
+        }
+        self.desired_cell_count = desired_cell_count;
+    }
+
+    /// Entropy the current map was seeded with.
+    #[must_use]
+    pub fn seed(&self) -> [u8; 32] {
+        self.seed
+    }
+}

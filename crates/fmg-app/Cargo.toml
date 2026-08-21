@@ -1,0 +1,10 @@
+[package]
+name = "fmg-app"
+version.workspace = true
+edition.workspace = true
+description = "Native entry point driving the fantasy map generator"
+
+[dependencies]
+fmg-core = { path = "../fmg-core" }
+log = { workspace = true }
+pretty_env_logger = { workspace = true }

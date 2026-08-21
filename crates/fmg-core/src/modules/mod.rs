@@ -1,0 +1,9 @@
+//! Ported generator modules from the JavaScript `modules/` folder.
+//!
+//! Completed ports live beside their JS counterparts by name; stubs
+//! awaiting their phase are documented as such.
+
+pub mod biomes;
+pub mod features;
+pub mod names;
+pub mod voronoi;

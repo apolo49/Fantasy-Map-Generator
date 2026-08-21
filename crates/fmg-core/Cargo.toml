@@ -1,0 +1,11 @@
+[package]
+name = "fmg-core"
+version.workspace = true
+edition.workspace = true
+description = "Headless fantasy map generation: graph, heightmap, and cultural simulation"
+
+[dependencies]
+delaunator = { workspace = true }
+log = { workspace = true }
+rand = { workspace = true }
+thiserror = { workspace = true }
