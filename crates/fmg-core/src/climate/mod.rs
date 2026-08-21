@@ -161,13 +161,14 @@ pub fn simulate(
         .map(|c| grid.climate.temperature.annual_mean(c))
         .sum::<f32>()
         / cell_count.max(1) as f32;
-    let mean_annual_precipitation: f32 = (0..cell_count)
+    let mean_monthly_precipitation_mm: f32 = (0..cell_count)
         .map(|c| grid.climate.precipitation_mm.annual_mean(c))
         .sum::<f32>()
         / cell_count.max(1) as f32;
+    let mean_annual_precipitation_mm_per_year = mean_monthly_precipitation_mm * 12.0;
     info!(
         "Climate ready in {:.2?}: mean annual T {mean_annual_temperature:.1}C, \
-         mean annual P {mean_annual_precipitation:.0}mm",
+         mean annual P {mean_annual_precipitation_mm_per_year:.0}mm/yr",
         started.elapsed()
     );
 }
@@ -652,7 +653,7 @@ mod earth_patterns {
     const WIDTH: u32 = 400;
     const HEIGHT: u32 = 300;
 
-    fn simulated_grid(seed: [u8; 32]) -> Grid {
+    fn simulated_grid(seed: [u8; 32]) -> (Grid, crate::pipeline::MapCoordinates) {
         let desired = 8000_u32;
         let mut rng = StdRng::seed_from_u64(u64::from_le_bytes(seed[..8].try_into().unwrap()));
         let mut grid = Grid::new(desired, &mut rng, seed, WIDTH, HEIGHT);
@@ -675,17 +676,12 @@ mod earth_patterns {
             WIDTH,
             HEIGHT,
         );
-        grid
+        (grid, coordinates)
     }
 
     #[test]
     fn equatorial_ocean_is_the_wettest_belt() {
-        let grid = simulated_grid([61; 32]);
-        let coordinates = calculate_map_coordinates(
-            &define_map_size(&grid, "continents", &mut StdRng::seed_from_u64(1)),
-            WIDTH,
-            HEIGHT,
-        );
+        let (grid, coordinates) = simulated_grid([61; 32]);
         // Recompute the ITCZ mean position over the year at map centre.
         let options = Options::default();
         let calendar = WorldCalendar::earth();
@@ -783,7 +779,7 @@ mod earth_patterns {
 
     #[test]
     fn every_land_cell_receives_a_holdridge_zone() {
-        let grid = simulated_grid([63; 32]);
+        let (grid, _) = simulated_grid([63; 32]);
         let mut zones_seen = std::collections::HashSet::new();
         for cell_id in 0..grid.cells.len() {
             if grid.cells.heights[cell_id] < crate::pipeline::SEA_LEVEL {
@@ -802,8 +798,8 @@ mod earth_patterns {
 
     #[test]
     fn climate_simulation_is_deterministic() {
-        let first = simulated_grid([64; 32]);
-        let second = simulated_grid([64; 32]);
+        let (first, _) = simulated_grid([64; 32]);
+        let (second, _) = simulated_grid([64; 32]);
         assert_eq!(
             first.climate.temperature.values,
             second.climate.temperature.values

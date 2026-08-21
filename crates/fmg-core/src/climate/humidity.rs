@@ -64,6 +64,58 @@ fn vertical_lane(grid: &Grid, column: usize, southward: bool, columns: usize, ro
     Lane { cells }
 }
 
+/// Convective rainfall scale: millimetres per month per hPa of local
+/// saturation vapour pressure, inside a fully active convergence zone.
+///
+/// Calibrated so a 27-degree ocean (es ~ 35.6 hPa) under the ITCZ
+/// receives ~180 mm/month, matching observed tropical ocean bands.
+pub const CONVECTIVE_RAIN_MM_PER_HPA: f64 = 5.0;
+/// Width of the ITCZ convective Gaussian, degrees of latitude.
+const ITCZ_WIDTH_DEG: f64 = 12.0;
+/// Peak of the mid-latitude storm-track term relative to the ITCZ.
+const STORM_TRACK_PEAK: f64 = 0.55;
+/// Baseline convective activity outside any organised envelope.
+const CONVECTIVE_FLOOR: f64 = 0.12;
+
+/// Relative convective activity for a latitude on a day of year.
+///
+/// Sums a Gaussian centred on the ITCZ rain band, a broader storm-
+/// track ring around ±50 degrees (Ferrel-cell frontal passages), and a
+/// small floor. The subtropical-high belts near ±25-35 degrees end up
+/// suppressed because they sit in the troughs between the peaks —
+/// which is exactly where Earth's deserts live.
+#[must_use]
+pub fn convective_envelope(
+    calendar: &WorldCalendar,
+    options: &Options,
+    latitude_deg: f64,
+    day_of_year: f64,
+) -> f64 {
+    let itcz = super::circulation::itcz_latitude(calendar, options, day_of_year);
+    let itcz_term = (-((latitude_deg - itcz) / ITCZ_WIDTH_DEG).powi(2)).exp();
+
+    let anchor = super::circulation::thermal_equator_latitude(calendar, options, day_of_year);
+    let storm_distance = latitude_deg.abs() - (anchor.abs() + 50.0);
+    let storm_term = STORM_TRACK_PEAK * (-(storm_distance / 13.0).powi(2)).exp();
+
+    (itcz_term + storm_term + CONVECTIVE_FLOOR).min(1.25)
+}
+
+/// Climatological convective rainfall for one cell, mm for a month
+/// whose surface temperature is `t_celsius`.
+#[must_use]
+pub fn convective_rainfall_mm(
+    calendar: &WorldCalendar,
+    options: &Options,
+    latitude_deg: f64,
+    day_of_year: f64,
+    t_celsius: f32,
+) -> f32 {
+    let envelope = convective_envelope(calendar, options, latitude_deg, day_of_year);
+    let capacity = saturation_vapour_pressure_hpa(f64::from(t_celsius));
+    (CONVECTIVE_RAIN_MM_PER_HPA * capacity * envelope) as f32
+}
+
 /// Convective enhancement factor near the ITCZ rain band.
 #[must_use]
 pub fn itcz_convective_bonus(itcz_latitude_deg: f64, latitude_deg: f64) -> f64 {
@@ -230,6 +282,19 @@ pub fn simulate_precipitation(
             let bonus = itcz_convective_bonus(anchor_itcz, latitude);
             let convective_core = RAIN_SCALE_MM * 8.0 * (bonus - 1.0) / 3.5;
             bucket[cell_id] = (bucket[cell_id] as f64 * bonus + convective_core) as f32;
+
+            // Climatological evaporation-convection base: the standing
+            // rain that falls wherever moist warm surface air rises —
+            // oceans everywhere, land in the convective envelopes. This
+            // is the term Earth's ~1000 mm/yr mean actually lives on.
+            let surface_temperature = grid.climate.temperature.get(cell_id, month_hint);
+            bucket[cell_id] += convective_rainfall_mm(
+                calendar,
+                options,
+                latitude,
+                anchor_day,
+                surface_temperature,
+            );
         }
     }
 
