@@ -170,6 +170,7 @@ impl App {
             &self.options,
             &self.generation.calendar,
             self.generation.height_exponent,
+            graph_width,
             graph_height,
         );
         self.state.map_coordinates = coordinates;

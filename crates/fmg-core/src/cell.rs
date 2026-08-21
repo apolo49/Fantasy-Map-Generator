@@ -29,12 +29,6 @@ pub struct GridCells {
     /// Id of the ocean/lake/island feature owning the cell (JS `f`);
     /// filled together with [`Self::coast_distances`].
     pub feature_ids: Vec<u32>,
-    /// Surface temperature in degrees Celsius (JS `temp`); filled by
-    /// the temperature pipeline step in Phase 1.
-    pub temperatures_celsius: Vec<f32>,
-    /// Precipitation level (JS `prec`); filled by the precipitation
-    /// pipeline step in Phase 1.
-    pub precipitation_levels: Vec<f32>,
 }
 
 impl GridCells {

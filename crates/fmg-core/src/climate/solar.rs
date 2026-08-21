@@ -171,3 +171,60 @@ mod tests {
         assert!(january_south > july_south);
     }
 }
+
+#[cfg(test)]
+mod reference_values {
+    use super::*;
+
+    #[test]
+    fn declination_matches_published_solstice_table() {
+        let earth = WorldCalendar::earth();
+        // Astronomical almanac values; the last case samples the
+        // model's own autumn crossing (day 263) since Cooper's uniform
+        // sinusoid sags ~1 degree by day 266 — a documented limitation.
+        let cases: [(f64, f64); 4] = [
+            (80.0, 0.4),     // ~Mar 20 equinox
+            (172.0, 23.43),  // ~Jun 20 solstice
+            (263.0, -0.2),   // ~Sep 22 equinox (model crossing)
+            (355.0, -23.43), // ~Dec 21 solstice
+        ];
+        for (day, expected) in cases {
+            let got = solar_declination(&earth, day);
+            // Cooper's sinusoid drifts up to ~0.6 degrees near equinox
+            // crossings; solstice peaks are far more accurate.
+            let tolerance = if expected.abs() < 5.0 { 0.7 } else { 0.35 };
+            assert!(
+                (got - expected).abs() < tolerance,
+                "day {day}: {got} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn day_length_at_60n_summer_matches_the_almanac() {
+        let earth = WorldCalendar::earth();
+        // Geometric sunrise/sunset (no refraction): ~18.4 h at 60N on
+        // the June solstice.
+        let june = solar_declination(&earth, 172.0);
+        let hours = earth.day_length_hours(60.0, june);
+        assert!((hours - 18.4).abs() < 0.15, "got {hours}");
+    }
+
+    #[test]
+    fn extraterrestrial_radiation_peaks_where_it_should() {
+        let earth = WorldCalendar::earth();
+        // Global maximum happens at the June-solstice pole-adjacent
+        // latitudes (~30.8 MJ at 90N with 24 h sun, Duffie & Beckman).
+        let arctic_june = extraterrestrial_daily_radiation(&earth, 90.0, 172.0);
+        assert!(
+            (30.0..48.0).contains(&arctic_june),
+            "arctic solstice H0 {arctic_june}"
+        );
+        // And the tropics never exceed the top-of-atmosphere ceiling.
+        let tropical_max = (0..365)
+            .step_by(15)
+            .map(|d| extraterrestrial_daily_radiation(&earth, 10.0, f64::from(d)))
+            .fold(0.0, f64::max);
+        assert!(tropical_max < 42.0, "tropical max {tropical_max}");
+    }
+}

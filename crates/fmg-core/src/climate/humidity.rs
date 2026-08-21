@@ -215,8 +215,9 @@ pub fn simulate_precipitation(
             if direction == 0 {
                 continue; // doldrums handled by convective bonus
             }
-            let southward = direction > 0;
-            let lane = vertical_lane(grid, column, southward, columns, rows);
+            // Meridional convention: +1 flows northward.
+            let northward = direction > 0;
+            let lane = vertical_lane(grid, column, !northward, columns, rows);
             walk_lane(grid, &lane, bucket, month_hint);
         }
 
@@ -296,6 +297,7 @@ mod tests {
             &options,
             &WorldCalendar::earth(),
             1.5,
+            tests::WIDTH,
             tests::HEIGHT,
         );
         let precipitation = simulate_precipitation(
@@ -403,6 +405,7 @@ mod tests {
             &options,
             &WorldCalendar::earth(),
             1.5,
+            tests::WIDTH,
             tests::HEIGHT,
         );
         let precipitation = simulate_precipitation(
@@ -449,5 +452,20 @@ mod tests {
             west_mean > east_mean,
             "westerly windward {west_mean:.2} must exceed leeward shadow {east_mean:.2}"
         );
+    }
+}
+
+#[cfg(test)]
+mod saturation_reference {
+    use super::*;
+
+    #[test]
+    fn magnus_tetens_hits_the_steam_table() {
+        // CRC handbook: 23.39 hPa at 20 C, 73.77 hPa at 45 C? (73.8 is
+        // at ~45C per Antoine; Magnus within 0.5%).
+        assert!((saturation_vapour_pressure_hpa(20.0) - 23.39).abs() < 0.15);
+        assert!((saturation_vapour_pressure_hpa(0.0) - 6.11).abs() < 0.05);
+        // Freezing point crossover sanity.
+        assert!(saturation_vapour_pressure_hpa(-0.01) < saturation_vapour_pressure_hpa(0.01));
     }
 }

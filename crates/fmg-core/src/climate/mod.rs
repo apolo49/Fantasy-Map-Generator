@@ -123,15 +123,17 @@ pub fn simulate(
     options: &Options,
     calendar: &WorldCalendar,
     height_exponent: f64,
+    graph_width: u32,
     graph_height: u32,
 ) {
     let started = std::time::Instant::now();
-    let mut climate = compute_base_fields(
+    let climate = compute_base_fields(
         grid,
         coordinates,
         options,
         calendar,
         height_exponent,
+        graph_width,
         graph_height,
     );
 
@@ -154,15 +156,13 @@ pub fn simulate(
         }
     }
     grid.climate.solar_radiation = radiation;
-    climate.precipitation_mm = grid.climate.precipitation_mm.clone();
-    climate.solar_radiation = grid.climate.solar_radiation.clone();
 
     let mean_annual_temperature: f32 = (0..cell_count)
-        .map(|c| climate.temperature.annual_mean(c))
+        .map(|c| grid.climate.temperature.annual_mean(c))
         .sum::<f32>()
         / cell_count.max(1) as f32;
     let mean_annual_precipitation: f32 = (0..cell_count)
-        .map(|c| climate.precipitation_mm.annual_mean(c))
+        .map(|c| grid.climate.precipitation_mm.annual_mean(c))
         .sum::<f32>()
         / cell_count.max(1) as f32;
     info!(
@@ -170,8 +170,6 @@ pub fn simulate(
          mean annual P {mean_annual_precipitation:.0}mm",
         started.elapsed()
     );
-
-    grid.climate = climate;
 }
 
 /// Multi-source BFS from all ocean cells to every land cell.
@@ -229,6 +227,7 @@ pub fn compute_base_fields(
     options: &Options,
     calendar: &WorldCalendar,
     height_exponent: f64,
+    graph_width: u32,
     graph_height: u32,
 ) -> Climate {
     let month_count = calendar.month_count();
@@ -244,6 +243,7 @@ pub fn compute_base_fields(
         options,
         calendar,
         &climate.distance_to_ocean_cells,
+        graph_width,
         graph_height,
     );
     climate.sea_level_temperature = sea_level;
@@ -273,6 +273,7 @@ pub fn monthly_sea_level_temperature(
     options: &Options,
     calendar: &WorldCalendar,
     distance_to_ocean: &[f32],
+    graph_width: u32,
     graph_height: u32,
 ) -> ClimateField {
     let cell_count = grid.cells.len();
@@ -304,14 +305,18 @@ pub fn monthly_sea_level_temperature(
         };
         let annual_mean = equator + (pole_temperature - equator) * shape;
 
-        // Amplitude peaks in continental mid-high latitudes.
+        // Amplitude peaks in continental mid-high latitudes. Distance
+        // normalises to pixels (steps x spacing), then to a fraction of
+        // map width, so continentality is identical across cell-count
+        // resolutions and canvas sizes.
         let latitude_amplitude = (absolute_latitude / 90.0).powi(2) * 14.0 * tilt_ratio;
         let is_water = grid.cells.heights[cell_id] < crate::pipeline::SEA_LEVEL;
+        let distance_pixels = f64::from(distance_to_ocean[cell_id]) * grid.spacing();
         let continentality_scale: f64 = if is_water {
             0.3
         } else {
-            let normalized_distance = (distance_to_ocean[cell_id] / 30.0).min(1.0);
-            1.0 + f64::from(normalized_distance)
+            let normalized_distance = (distance_pixels / (f64::from(graph_width) * 0.4)).min(1.0);
+            1.0 + normalized_distance
         };
         let amplitude = latitude_amplitude * continentality_scale;
 
@@ -397,7 +402,8 @@ mod tests {
         );
         let options = crate::options::Options::default();
         let calendar = WorldCalendar::earth();
-        grid.climate = compute_base_fields(&grid, &coordinates, &options, &calendar, 1.5, HEIGHT);
+        grid.climate =
+            compute_base_fields(&grid, &coordinates, &options, &calendar, 1.5, WIDTH, HEIGHT);
         grid
     }
 
@@ -455,7 +461,8 @@ mod tests {
         let coordinates = calculate_map_coordinates(&framing, WIDTH, HEIGHT);
         let options = crate::options::Options::default();
         let calendar = WorldCalendar::earth();
-        grid.climate = compute_base_fields(&grid, &coordinates, &options, &calendar, 1.5, HEIGHT);
+        grid.climate =
+            compute_base_fields(&grid, &coordinates, &options, &calendar, 1.5, WIDTH, HEIGHT);
 
         let temps = &grid.climate.sea_level_temperature;
         let mut north_band = vec![];
@@ -495,6 +502,7 @@ mod tests {
             &options,
             &WorldCalendar::earth(),
             1.5,
+            WIDTH,
             HEIGHT,
         );
 
@@ -552,6 +560,7 @@ mod tests {
             &options,
             &WorldCalendar::earth(),
             1.5,
+            WIDTH,
             HEIGHT,
         );
 
@@ -663,6 +672,7 @@ mod earth_patterns {
             &options,
             &generation.calendar,
             generation.height_exponent,
+            WIDTH,
             HEIGHT,
         );
         grid
@@ -736,6 +746,7 @@ mod earth_patterns {
             &options,
             &generation.calendar,
             generation.height_exponent,
+            WIDTH,
             HEIGHT,
         );
 
@@ -800,6 +811,167 @@ mod earth_patterns {
         assert_eq!(
             first.climate.precipitation_mm.values,
             second.climate.precipitation_mm.values
+        );
+    }
+}
+
+#[cfg(test)]
+mod adversarial {
+    use super::*;
+
+    const WIDTH: u32 = 400;
+    const HEIGHT: u32 = 300;
+    use crate::heightmap::Heightmap;
+    use crate::modules::features::markup_grid;
+    use crate::options::{GenerationOptions, Options};
+    use crate::pipeline::{calculate_map_coordinates, define_map_size};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    fn simulate_with(calendar: WorldCalendar, seed: [u8; 32]) -> Grid {
+        let mut rng = StdRng::seed_from_u64(u64::from_le_bytes(seed[..8].try_into().unwrap()));
+        let mut grid = Grid::new(3000, &mut rng, seed, 400, 300);
+        let heights = Heightmap::new(&grid, "continents", 400, 300, &mut rng);
+        grid.cells.heights = heights.into_heights();
+        markup_grid(&mut grid);
+        let coordinates =
+            calculate_map_coordinates(&define_map_size(&grid, "continents", &mut rng), 400, 300);
+        let options = Options::default();
+        let generation = GenerationOptions {
+            calendar,
+            ..GenerationOptions::default()
+        };
+        simulate(
+            &mut grid,
+            &coordinates,
+            &options,
+            &generation.calendar,
+            generation.height_exponent,
+            WIDTH,
+            HEIGHT,
+        );
+        grid
+    }
+
+    fn assert_finite_world(grid: &Grid, label: &str) {
+        let climate = &grid.climate;
+        for field_name in ["temperature", "precipitation_mm", "solar_radiation"] {
+            // Iterate via public accessors; any NaN means a leak.
+            for cell_id in 0..grid.cells.len() {
+                for month in 0..climate.temperature.month_count() {
+                    let value = match field_name {
+                        "temperature" => climate.temperature.get(cell_id, month),
+                        "precipitation_mm" => climate.precipitation_mm.get(cell_id, month),
+                        _ => climate.solar_radiation.get(cell_id, month),
+                    };
+                    assert!(
+                        value.is_finite(),
+                        "{label}: {field_name}[{cell_id},{month}] = {value}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tiltless_world_is_seasonless() {
+        let mut calendar = WorldCalendar::earth();
+        calendar.axial_tilt_deg = 0.0;
+        let grid = simulate_with(calendar, [71; 32]);
+        assert_finite_world(&grid, "tilt-0");
+        // Every cell: warmest equals coldest within float noise.
+        for cell_id in (0..grid.cells.len()).step_by(97) {
+            let (warmest, coldest) = grid.climate.temperature.annual_extremes(cell_id);
+            assert!(
+                (warmest - coldest).abs() < 1e-3,
+                "seasonality survived tilt 0 at cell {cell_id}"
+            );
+        }
+    }
+
+    #[test]
+    fn extreme_tilt_ninety_stays_finite() {
+        let mut calendar = WorldCalendar::earth();
+        calendar.axial_tilt_deg = 90.0;
+        calendar.spring_equinox_day = 50.0;
+        let grid = simulate_with(calendar, [72; 32]);
+        assert_finite_world(&grid, "tilt-90");
+    }
+
+    #[test]
+    fn ten_month_four_hundred_day_year_works() {
+        let mut alien = WorldCalendar::earth();
+        alien.month_lengths_days = vec![40.0; 10];
+        alien.orbital_period_days = 400.0;
+        alien.rotation_period_hours = 20.0;
+        alien.axial_tilt_deg = 45.0;
+        alien.spring_equinox_day = 100.0;
+        alien.perihelion_day = 250.0;
+        assert!(alien.is_valid());
+        let grid = simulate_with(alien, [73; 32]);
+        assert_finite_world(&grid, "alien-calendar");
+        // Field carries the alien month count.
+        assert_eq!(grid.climate.temperature.month_count(), 10);
+    }
+
+    #[test]
+    fn single_month_year_does_not_divide_by_zero() {
+        let mut minimal = WorldCalendar::earth();
+        minimal.month_lengths_days = vec![365.0];
+        assert!(minimal.is_valid());
+        let grid = simulate_with(minimal, [74; 32]);
+        assert_eq!(grid.climate.temperature.month_count(), 1);
+        assert!(
+            grid.climate
+                .precipitation_mm
+                .values
+                .iter()
+                .all(|v| v.is_finite())
+        );
+    }
+
+    #[test]
+    fn twenty_random_seeds_never_produce_nan() {
+        for seed_byte in 0..20_u8 {
+            let grid = simulate_with(WorldCalendar::earth(), [seed_byte; 32]);
+            assert_finite_world(&grid, "random-sweep");
+        }
+    }
+
+    #[test]
+    fn climate_phase_meets_the_performance_budget() {
+        // Budget from the module docs: < 10 s dev-build at 100k cells.
+        let started = std::time::Instant::now();
+        let mut rng = StdRng::seed_from_u64(80);
+        let mut grid = Grid::new(100_000, &mut rng, [80; 32], WIDTH, HEIGHT);
+        let heights = Heightmap::new(&grid, "continents", WIDTH, HEIGHT, &mut rng);
+        grid.cells.heights = heights.into_heights();
+        markup_grid(&mut grid);
+        let coordinates = calculate_map_coordinates(
+            &define_map_size(&grid, "continents", &mut rng),
+            WIDTH,
+            HEIGHT,
+        );
+        let options = Options::default();
+        let generation = GenerationOptions::default();
+        simulate(
+            &mut grid,
+            &coordinates,
+            &options,
+            &generation.calendar,
+            generation.height_exponent,
+            WIDTH,
+            HEIGHT,
+        );
+        let elapsed = started.elapsed();
+        assert!(
+            grid.cells.len() > 90_000,
+            "fixture sanity: {} cells",
+            grid.cells.len()
+        );
+        assert!(
+            elapsed.as_secs_f64() < 10.0,
+            "climate took {elapsed:?} at 100k cells (budget blown)"
         );
     }
 }
