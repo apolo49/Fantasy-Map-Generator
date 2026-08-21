@@ -37,6 +37,8 @@ pub struct Grid {
     seed_bytes: [u8; 32],
     /// Ocean/lake/island registry; populated by feature markup.
     pub features: FeatureCollection,
+    /// Monthly climate fields; filled by the climate simulation stage.
+    pub climate: crate::climate::Climate,
 }
 
 impl Grid {
