@@ -4,6 +4,7 @@
 //! awaiting their phase are documented as such.
 
 pub mod biomes;
+pub mod cultural;
 pub mod features;
 pub mod lakes;
 pub mod markup_pack;

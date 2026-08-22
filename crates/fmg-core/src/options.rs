@@ -78,6 +78,16 @@ pub struct GenerationOptions {
     /// Orbital calendar driving seasonality; Earth by default, fully
     /// configurable for alien worlds.
     pub calendar: crate::climate::WorldCalendar,
+    /// Number of cultures to generate.
+    pub culture_count: u32,
+    /// Number of states to generate.
+    pub state_count: u32,
+    /// Expansion size variety multiplier.
+    pub size_variety: f64,
+    /// Provinces ratio per state.
+    pub provinces_ratio: f64,
+    /// Whether town count is derived from suitability (JS auto mode).
+    pub burgs_auto: bool,
     /// Iteration budget for the depression-filling pass in river
     /// generation (JS `resolveDepressionsSteps`, default 250).
     pub depression_resolution_steps: u32,
@@ -88,8 +98,13 @@ impl Default for GenerationOptions {
         Self {
             lake_elevation_limit: 80,
             height_exponent: 1.5,
-            edge_policy: crate::edge_policy::EdgePolicy::default(),
+            edge_policy: crate::edge_policy::EdgePolicy::full(),
             calendar: crate::climate::WorldCalendar::earth(),
+            culture_count: 12,
+            state_count: 15,
+            size_variety: 4.0,
+            provinces_ratio: 20.0,
+            burgs_auto: true,
             depression_resolution_steps: 250,
         }
     }

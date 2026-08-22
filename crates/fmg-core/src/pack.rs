@@ -98,6 +98,22 @@ pub struct Pack {
     pub north_pole_index: Option<usize>,
     /// Index of the dedicated south pole cell when active.
     pub south_pole_index: Option<usize>,
+    /// Cultural groups.
+    pub cultures: Vec<crate::entities::Culture>,
+    /// Settlements.
+    pub burgs: Vec<crate::entities::Burg>,
+    /// Political territories.
+    pub states: Vec<crate::entities::State>,
+    /// Religious organisations.
+    pub religions: Vec<crate::entities::Religion>,
+    /// Administrative subdivisions.
+    pub provinces: Vec<crate::entities::Province>,
+    /// Military formations.
+    pub military: Vec<crate::entities::Regiment>,
+    /// Point-of-interest markers.
+    pub markers: Vec<crate::entities::Marker>,
+    /// Climate/biome overlay zones.
+    pub zones: Vec<crate::entities::Zone>,
 }
 
 /// One named river system: source-to-mouth cell chain plus geometry.

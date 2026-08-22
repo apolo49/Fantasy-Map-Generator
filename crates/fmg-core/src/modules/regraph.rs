@@ -114,14 +114,34 @@ fn build_pack_voronoi(
     let delaunay = delaunator::triangulate(&all_points);
     let voronoi = Voronoi::new(delaunay, all_points, interior_count);
 
+    // Compute shoelace areas from corner vertex polygons before moving
+    // ownership of corner_vertices into the PackCells struct.
+    let polygon_areas: Vec<u16> = (0..interior_count)
+        .map(|cell_id| {
+            let vertices = &voronoi.cells.corner_vertices[cell_id];
+            let poly: Vec<&Point> = vertices
+                .iter()
+                .filter_map(|&v| voronoi.vertices.coordinates.get(v as usize))
+                .collect();
+            let mut area = 0.0_f64;
+            let n = poly.len();
+            for i in 0..n {
+                let j = (i + 1) % n;
+                area += poly[i].x * poly[j].y - poly[j].x * poly[i].y;
+            }
+            ((area / 2.0).abs().min(f64::from(u16::MAX))) as u16
+        })
+        .collect();
+
     let cells = PackCells {
         cell_indices: (0..interior_count as u32).collect(),
-        center_points: points,
+        center_points: points.clone(),
         grid_cell_indices: grid_references,
         neighboring_cells: voronoi.cells.neighboring_cells,
         corner_vertices: voronoi.cells.corner_vertices,
         border_flags: voronoi.cells.border_flags,
         heights,
+        polygon_areas,
         ..PackCells::default()
     };
 
@@ -132,6 +152,14 @@ fn build_pack_voronoi(
         rivers: Vec::new(),
         north_pole_index: grid.north_pole_index.filter(|&i| i < interior_count),
         south_pole_index: grid.south_pole_index.filter(|&i| i < interior_count),
+        cultures: Vec::new(),
+        burgs: Vec::new(),
+        states: Vec::new(),
+        religions: Vec::new(),
+        provinces: Vec::new(),
+        military: Vec::new(),
+        markers: Vec::new(),
+        zones: Vec::new(),
     }
 }
 
