@@ -45,6 +45,10 @@ pub struct Grid {
     pub graph_width: u32,
     /// Canvas height in map units.
     pub graph_height: u32,
+    /// Index of the dedicated north pole cell when active.
+    pub north_pole_index: Option<usize>,
+    /// Index of the dedicated south pole cell when active.
+    pub south_pole_index: Option<usize>,
 }
 
 impl Grid {
@@ -107,6 +111,32 @@ impl Grid {
             ..Grid::default()
         };
         grid.place_points(desired_cell_count, rng, graph_width, graph_height);
+        // Insert pole cells into the point set; they participate in
+        // heightmap, climate, and feature passes like ordinary cells.
+        if grid.edge_policy.north_pole {
+            let min_y = grid
+                .points
+                .iter()
+                .map(|p| p.y)
+                .fold(f64::INFINITY, f64::min);
+            grid.points.push(Point {
+                x: f64::from(graph_width) / 2.0,
+                y: min_y - grid.spacing * 1.5,
+            });
+            grid.north_pole_index = Some(grid.points.len() - 1);
+        }
+        if grid.edge_policy.south_pole {
+            let max_y = grid
+                .points
+                .iter()
+                .map(|p| p.y)
+                .fold(f64::NEG_INFINITY, f64::max);
+            grid.points.push(Point {
+                x: f64::from(graph_width) / 2.0,
+                y: max_y + grid.spacing * 1.5,
+            });
+            grid.south_pole_index = Some(grid.points.len() - 1);
+        }
         grid.calculate_voronoi();
         grid.seed_bytes = seed_bytes;
         grid.features = FeatureCollection::new();
@@ -220,19 +250,101 @@ impl Grid {
         points
     }
 
-    /// Triangulate every point (interior seeds *and* boundary ring),
-    /// exactly like the JavaScript `Delaunator.from(allPoints)` call,
-    /// then extract the dual diagram.
+    /// Duplicate seam-region points shifted by ±width for periodic
+    /// Delaunay triangulation.
+    fn expand_ghost_points(all_points: &mut Vec<Point>, width: f64, margin: f64) {
+        let original_count = all_points.len();
+        for i in 0..original_count {
+            let p = all_points[i].clone();
+            if p.x < margin {
+                all_points.push(Point {
+                    x: p.x + width,
+                    y: p.y,
+                });
+            }
+            if p.x > width - margin {
+                all_points.push(Point {
+                    x: p.x - width,
+                    y: p.y,
+                });
+            }
+        }
+    }
+
+    /// Triangulate every point, applying edge policy for wrapping and
+    /// pole cells, then extract the dual Voronoi diagram.
     fn calculate_voronoi(&mut self) {
+        let wrap_x = self.edge_policy.wrap_x;
+        let has_north_pole = self.edge_policy.north_pole;
+        let has_south_pole = self.edge_policy.south_pole;
+
+        // Build the triangulation input based on edge policy.
         let mut all_points = Vec::with_capacity(self.points.len() + self.boundary.len());
         all_points.extend_from_slice(&self.points);
-        all_points.extend_from_slice(&self.boundary);
+
+        // Pole cells replace top/bottom boundary rings.
+        if has_north_pole {
+            let min_y = self
+                .points
+                .iter()
+                .map(|p| p.y)
+                .fold(f64::INFINITY, f64::min);
+            all_points.push(Point {
+                x: f64::from(self.graph_width) / 2.0,
+                y: min_y - self.spacing * 1.5,
+            });
+        } else {
+            let boundary_top: Vec<Point> = self
+                .boundary
+                .iter()
+                .filter(|p| p.y < 0.0)
+                .cloned()
+                .collect();
+            all_points.extend(boundary_top);
+        }
+
+        if has_south_pole {
+            let max_y = self
+                .points
+                .iter()
+                .map(|p| p.y)
+                .fold(f64::NEG_INFINITY, f64::max);
+            all_points.push(Point {
+                x: f64::from(self.graph_width) / 2.0,
+                y: max_y + self.spacing * 1.5,
+            });
+        } else {
+            let boundary_bottom: Vec<Point> = self
+                .boundary
+                .iter()
+                .filter(|p| p.y >= f64::from(self.graph_height))
+                .cloned()
+                .collect();
+            all_points.extend(boundary_bottom);
+        }
+
+        // Left/right edges: ghost points when wrapping, ring when flat.
+        if !wrap_x {
+            let boundary_left_right: Vec<Point> = self
+                .boundary
+                .iter()
+                .filter(|p| p.x < 0.0 || p.x > f64::from(self.graph_width))
+                .cloned()
+                .collect();
+            all_points.extend(boundary_left_right);
+        } else {
+            Self::expand_ghost_points(
+                &mut all_points,
+                f64::from(self.graph_width),
+                self.spacing * 2.0,
+            );
+        }
 
         info!(
-            "Triangulating {} points ({} seeds + {} boundary)...",
+            "Triangulating {} points ({} seeds + {} policy extras)...",
             all_points.len(),
             self.points.len(),
-            self.boundary.len()
+            all_points.len() - self.points.len()
         );
         let triangulation_start = std::time::Instant::now();
         let delaunay = delaunator::triangulate(&all_points);

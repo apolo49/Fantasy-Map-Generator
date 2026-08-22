@@ -224,7 +224,7 @@ pub fn define_climate_data(
             / (80.0 - f64::from(temperature));
         let evaporation =
             crate::utils::number_utils::round_to(raw_evaporation * shoreline.len() as f64, 0)
-                as f32;
+                .max(0.0) as f32;
         let is_closed = pack.features.get(lake_index).is_some_and(|f| f.closed);
         let mut outlet_cell = None;
 
