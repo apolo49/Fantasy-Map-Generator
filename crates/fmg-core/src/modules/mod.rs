@@ -10,6 +10,7 @@ pub mod cultures_generator;
 pub mod features;
 pub mod lakes;
 pub mod markup_pack;
+pub mod military_generator;
 pub mod names;
 pub mod provinces_generator;
 pub mod regraph;

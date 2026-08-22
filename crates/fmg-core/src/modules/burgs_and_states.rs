@@ -85,13 +85,14 @@ pub fn generate_burgs_and_states(
     // -- 7. Specify burgs (ports, population, features) --
     specify_burgs(pack, grid, rng);
 
-    // -- 8. Statistics (area/neighbors/population per state) --
-    collect_statistics(pack);
-
-    // -- 9. Diplomacy --
+    // -- 8. Diplomacy --
     generate_diplomacy(&mut states, rng);
 
     pack.states = states;
+    {
+        let (cells, burgs) = (&pack.cells, &pack.burgs);
+        collect_statistics(&mut pack.states, cells, burgs);
+    }
 
     log::info!(
         "Generated {} burgs across {} states",
@@ -520,9 +521,9 @@ fn get_burg_type(pack: &Pack, cell: usize, port: u32) -> String {
 
 /// Aggregate per-state area, population, burg counts, and neighbor sets
 /// (JS `collectStatistics`). Neighbors include the neutral id `0`, matching
-/// the JS set semantics.
-pub fn collect_statistics(pack: &mut Pack) {
-    for state in pack.states.iter_mut() {
+/// the JS set semantics. Must run after `pack.states` has been assigned.
+pub fn collect_statistics(states: &mut [State], cells: &crate::pack::PackCells, burgs: &[Burg]) {
+    for state in states.iter_mut() {
         state.area = 0.0;
         state.urban_population = 0.0;
         state.rural_population = 0.0;
@@ -530,20 +531,20 @@ pub fn collect_statistics(pack: &mut Pack) {
         state.neighbors.clear();
     }
 
-    for cell in 0..pack.cells.len() {
-        if pack.cells.heights[cell] < SEA_LEVEL {
+    for cell in 0..cells.len() {
+        if cells.heights[cell] < SEA_LEVEL {
             continue;
         }
-        let state_id = i32::from(pack.cells.state_ids[cell]);
-        if state_id <= 0 || state_id as usize >= pack.states.len() {
+        let state_id = i32::from(cells.state_ids[cell]);
+        if state_id <= 0 || state_id as usize >= states.len() {
             continue;
         }
-        let state = &mut pack.states[state_id as usize];
+        let state = &mut states[state_id as usize];
 
-        for &neighbor in &pack.cells.neighboring_cells[cell] {
-            let n_state = pack.cells.state_ids[neighbor as usize];
-            if pack.cells.heights[neighbor as usize] >= SEA_LEVEL
-                && n_state != pack.cells.state_ids[cell]
+        for &neighbor in &cells.neighboring_cells[cell] {
+            let n_state = cells.state_ids[neighbor as usize];
+            if cells.heights[neighbor as usize] >= SEA_LEVEL
+                && n_state != cells.state_ids[cell]
                 && !state
                     .neighbors
                     .contains(&(u32::try_from(n_state.max(0)).unwrap_or(0)))
@@ -555,11 +556,11 @@ pub fn collect_statistics(pack: &mut Pack) {
         }
 
         state.cells_count += 1;
-        state.area += f64::from(pack.cells.polygon_areas[cell]);
-        state.rural_population += f64::from(pack.cells.rural_population[cell]);
-        let burg_id = pack.cells.burg_ids[cell];
+        state.area += f64::from(cells.polygon_areas[cell]);
+        state.rural_population += f64::from(cells.rural_population[cell]);
+        let burg_id = cells.burg_ids[cell];
         if burg_id != 0
-            && let Some(burg) = pack.burgs.get(burg_id as usize)
+            && let Some(burg) = burgs.get(burg_id as usize)
         {
             state.urban_population += burg.population;
             state.burgs_count += 1;
