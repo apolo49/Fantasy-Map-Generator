@@ -94,12 +94,13 @@ impl App {
             self.state.desired_cell_count()
         );
         let grid_start = Instant::now();
-        self.state.grid = Grid::new(
+        self.state.grid = Grid::with_edge_policy(
             self.state.desired_cell_count(),
             &mut self.rng,
             self.state.seed,
             graph_width,
             graph_height,
+            self.generation.edge_policy,
         );
         info!(
             "Coarse grid ready in {:.2?}: {} points, lattice {}x{}",

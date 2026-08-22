@@ -143,6 +143,30 @@ impl Grid {
         grid
     }
 
+    /// Create a wrapped grid with an explicit edge policy.
+    ///
+    /// Calls [`Self::new`] then re-runs Voronoi with the given policy,
+    /// enabling ghost-point seam bridging and pole cell adjacency.
+    pub fn with_edge_policy(
+        desired_cell_count: u32,
+        rng: &mut StdRng,
+        seed_bytes: [u8; 32],
+        graph_width: u32,
+        graph_height: u32,
+        policy: crate::edge_policy::EdgePolicy,
+    ) -> Grid {
+        let mut grid = Self::new(
+            desired_cell_count,
+            rng,
+            seed_bytes,
+            graph_width,
+            graph_height,
+        );
+        grid.edge_policy = policy;
+        grid.calculate_voronoi();
+        grid
+    }
+
     /// Index of the lattice cell containing `(x, y)`.
     ///
     /// Row-major, matching the JavaScript `findGridCell`; coordinates
