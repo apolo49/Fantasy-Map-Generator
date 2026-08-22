@@ -73,6 +73,8 @@ pub struct GenerationOptions {
     /// Sea-level-to-mountain height curve exponent (JS
     /// `heightExponentInput`, default 1.5).
     pub height_exponent: f64,
+    /// Edge wrapping and polar convergence configuration.
+    pub edge_policy: crate::edge_policy::EdgePolicy,
     /// Orbital calendar driving seasonality; Earth by default, fully
     /// configurable for alien worlds.
     pub calendar: crate::climate::WorldCalendar,
@@ -86,6 +88,7 @@ impl Default for GenerationOptions {
         Self {
             lake_elevation_limit: 80,
             height_exponent: 1.5,
+            edge_policy: crate::edge_policy::EdgePolicy::default(),
             calendar: crate::climate::WorldCalendar::earth(),
             depression_resolution_steps: 250,
         }

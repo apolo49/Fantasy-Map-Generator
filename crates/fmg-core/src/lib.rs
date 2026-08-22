@@ -21,6 +21,7 @@
 pub mod app;
 pub mod cell;
 pub mod climate;
+pub mod edge_policy;
 pub mod graph;
 pub mod heightmap;
 pub mod modules;

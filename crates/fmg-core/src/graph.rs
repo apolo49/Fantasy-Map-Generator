@@ -39,6 +39,12 @@ pub struct Grid {
     pub features: FeatureCollection,
     /// Monthly climate fields; filled by the climate simulation stage.
     pub climate: crate::climate::Climate,
+    /// Edge wrapping and polar convergence configuration.
+    pub edge_policy: crate::edge_policy::EdgePolicy,
+    /// Canvas width in map units (stored for wrap-aware distance calls).
+    pub graph_width: u32,
+    /// Canvas height in map units.
+    pub graph_height: u32,
 }
 
 impl Grid {
@@ -95,7 +101,11 @@ impl Grid {
         graph_width: u32,
         graph_height: u32,
     ) -> Grid {
-        let mut grid = Grid::default();
+        let mut grid = Grid {
+            graph_width,
+            graph_height,
+            ..Grid::default()
+        };
         grid.place_points(desired_cell_count, rng, graph_width, graph_height);
         grid.calculate_voronoi();
         grid.seed_bytes = seed_bytes;
@@ -274,6 +284,18 @@ impl Grid {
     #[must_use]
     pub fn cells_desired(&self) -> u32 {
         self.cells_desired
+    }
+
+    /// Canvas width in map units.
+    #[must_use]
+    pub fn graph_width(&self) -> u32 {
+        self.graph_width
+    }
+
+    /// Canvas height in map units.
+    #[must_use]
+    pub fn graph_height(&self) -> u32 {
+        self.graph_height
     }
 }
 

@@ -44,7 +44,7 @@ impl MapCoordinates {
     /// Latitude at a vertical pixel position on the graph.
     #[must_use]
     pub fn latitude_at(&self, y: f64, graph_height: f64) -> f64 {
-        self.latitude_north - (y / graph_height) * self.latitude_span
+        (self.latitude_north - (y / graph_height) * self.latitude_span).clamp(-90.0, 90.0)
     }
 }
 
