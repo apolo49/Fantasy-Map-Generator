@@ -4,6 +4,7 @@
 //! awaiting their phase are documented as such.
 
 pub mod biomes;
+pub mod burgs_and_states;
 pub mod cultural;
 pub mod cultures_generator;
 pub mod features;

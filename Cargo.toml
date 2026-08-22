@@ -24,6 +24,7 @@ lto = "fat"            # Enable Link-Time Optimization across all crates
 codegen-units = 1      # Reduce number of codegen units to increase optimization power
 panic = "abort"        # Remove unwinding logic to shrink size and speed up panics
 strip = true           # Strip symbols and debug info from the binary
+debug = "line-tables-only"
 
 [profile.release.build]
 rustflags = ["-C", "target-cpu=native"]
