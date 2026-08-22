@@ -2,7 +2,7 @@
 
 > **Purpose**: Context restoration for the next session. Read this before touching any code.
 >
-> **Last updated**: Milestone C through C3 (provinces) + pipeline integration complete.
+> **Last updated**: Milestone C through C6 (military). C7 Markers / C8 Zones / C9 Naming remain.
 >
 > **Branch**: `feature/rust` | **Latest commit**: `6e0d7690` | **Tests**: 138 green
 
@@ -138,6 +138,18 @@ ocean) whose heights emerge from templates naturally.
 - `define_burg_features` computes citadel/walls/plaza but entity lacks fields to store them
 - Province `pole_cell` is the center burg cell; true pole-of-inaccessibility deferred to fmg-geom
 
+
+### Milestone C (continued) — C4/C5/C6 (commits `f9450df2..e0594e09`)
+| Step | Module | Notes |
+|---|---|---|
+| C4-prep | burgs_and_states refactor | forms/burg-features split to pipeline positions; Burg flags stored; collect_statistics moved AFTER pack.states assignment (empty-pack bug); full form tiers |
+| C4 | routes_generator.rs | Urquhart via delaunator (usize::MAX hull sentinel != JS -1!), Dijkstra w/ JS costs, corridor reuse, segmentation; road_flags column |
+| C5 | religions_generator.rs | folk per culture, spaced organized/cult/heresy cores, expansion modes, road-discounted flood, origins, center fixing |
+| C6 | military_generator.rs | alert rates, default roster platoons, terrain buckets; quadtree merge deferred to D4 |
+
+**End-to-end**: routes 11646, religions 18, regiments 17025 on default seed.
+
+**Remaining**: C7 markers (~17 placers), C8 zones, C9 naming (Rivers.specify + lake names), close-out.
 ---
 
 ## Architecture Decisions (DO NOT CHANGE WITHOUT UNDERSTANDING WHY)
