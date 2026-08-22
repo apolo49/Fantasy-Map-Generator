@@ -236,7 +236,15 @@ impl App {
         );
 
         crate::modules::routes_generator::generate_routes(&mut self.state.pack, &self.state.grid);
-        // Religions.generate();  ← C5
+
+        let mut religion_names = crate::modules::names::NameGenerator::new();
+        crate::modules::religions_generator::generate_religions(
+            &mut self.state.pack,
+            &self.state.grid,
+            &self.generation,
+            &mut self.rng,
+            &mut religion_names,
+        );
 
         crate::modules::burgs_and_states::define_state_forms(&mut self.state.pack, &mut self.rng);
 

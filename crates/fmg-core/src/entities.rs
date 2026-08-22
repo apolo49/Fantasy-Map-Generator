@@ -195,6 +195,8 @@ pub struct Religion {
     pub expansion: ReligionExpansion,
     /// Per-type growth rate multiplier (JS `expansionismMap`).
     pub expansionism: f64,
+    /// Descent links to older nearby religions (JS `origins`).
+    pub origins: Vec<u32>,
 }
 
 /// How far a religion may spread (JS `expansion` strings).

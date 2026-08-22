@@ -87,6 +87,7 @@ pub struct GenerationOptions {
     /// Provinces ratio per state.
     pub provinces_ratio: f64,
     /// Whether town count is derived from suitability (JS auto mode).
+    pub religions_number: u32,
     pub burgs_auto: bool,
     /// Iteration budget for the depression-filling pass in river
     /// generation (JS `resolveDepressionsSteps`, default 250).
@@ -105,6 +106,7 @@ impl Default for GenerationOptions {
             size_variety: 4.0,
             provinces_ratio: 20.0,
             burgs_auto: true,
+            religions_number: 6,
             depression_resolution_steps: 250,
         }
     }
