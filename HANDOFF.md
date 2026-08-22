@@ -2,9 +2,9 @@
 
 > **Purpose**: Context restoration for the next session. Read this before touching any code.
 >
-> **Last updated**: End of Milestone B + W (EdgePolicy) + Milestone C0–C1 complete.
+> **Last updated**: Milestone C through C3 (provinces) + pipeline integration complete.
 >
-> **Branch**: `feature/rust` | **Latest commit**: `51c59365` (C1) | **Tests**: 135 green
+> **Branch**: `feature/rust` | **Latest commit**: `6e0d7690` | **Tests**: 138 green
 
 ---
 
@@ -119,6 +119,25 @@ Ghost-point triangulation duplicates seam-region points ±width so delaunator
 sees periodic boundaries. Pole cells are ordinary grid cells (NOT forced to
 ocean) whose heights emerge from templates naturally.
 
+### Milestone C (partial) — Cultural Layer (commits `c9a7a218..6e0d7690`)
+| Step | Module | What it does |
+|---|---|---|
+| C0 | `cultural.rs` | rank_cells: suitability + rural population from biome/flux/coast/elevation |
+| C1 | `cultures_generator.rs` | archetype selection, center placement w/ min-distance rejection, type/expansionism assignment, BFS expansion |
+| C2 | `burgs_and_states.rs` | capitals + towns (spacing rejection), state creation + priority-flood expansion (culture/population/biome costs), enclave normalization, diplomacy matrix |
+| C3 | `provinces_generator.rs` | burg-anchored provinces, elevation-band flood, border justification, wild/colonial provinces ("New X"), stats rollup |
+| wire | `app.rs` | full cultural chain in pipeline; end-to-end verified |
+
+**Integration bugs found on first full runs (all fixed in `6e0d7690`):**
+1. Per-cell id columns never sized post-regraph → `ensure_column_len` in rank_cells
+2. Town/capital spacing used placeholder map span 700 → `map_span()` from bounding box
+3. `expand_states` read empty `pack.states` local before assignment → takes states slice explicitly
+
+**Known stubs awaiting later steps:**
+- `define_state_forms`: theocracy branch awaits religions; form tiers flat until stats exist
+- `define_burg_features` computes citadel/walls/plaza but entity lacks fields to store them
+- Province `pole_cell` is the center burg cell; true pole-of-inaccessibility deferred to fmg-geom
+
 ---
 
 ## Architecture Decisions (DO NOT CHANGE WITHOUT UNDERSTANDING WHY)
@@ -153,6 +172,19 @@ ocean) whose heights emerge from templates naturally.
 9. **Line power uses logarithmic formula** (user preference over JS lookup table):
    `line_power = 0.0353 * ln(cells_desired) + 0.4905`
 
+10. **fmg-core is logic/data only** (user directive): all rendering concepts —
+    point-resampled route polylines, colors, icons, strokes, notes — live in
+    graphical crates (`fmg-geom`, `fmg-render`). Core stores lean equivalents:
+    routes as `{kind, feature_id, cell_path, burgs}`, zones as `{kind, cells}`.
+    Behavior must stay entirely faithful to JS; representation may be leaner.
+
+11. **JS pipeline order is authoritative**: `rankCells → Cultures →
+    BurgsAndStates.generate → Routes → Religions → defineStateForms →
+    Provinces → getPoles → defineBurgFeatures → Rivers.specify →
+    Features.specify → Military → Markers → Zones`. Our C2 initially bundled
+    state-forms/burg-features inside `generate_burgs_and_states`; these are
+    being split out to standalone pipeline steps (C4-prep).
+
 ---
 
 ## Bugs Found During Verification (all fixed)
@@ -165,13 +197,18 @@ ocean) whose heights emerge from templates naturally.
 | Resolution-dependent continentality | climate/mod.rs | BFS steps normalized by fixed /30 divisor | Now normalizes steps × spacing / (map_width × 0.4) |
 | Vertical wind inversion | river_generator.rs | `southward = direction > 0` was backwards vs documented convention | Fixed to match docs |
 | Dead columns survived deletion | cell.rs | PowerShell replace failed on line-ending mismatch | Manually removed with Edit tool |
+| copy_from_slice panic in cultures | cultural.rs | Per-cell id columns never sized after regraph | `ensure_column_len` sizes culture/burg/state/province/religion columns |
+| 0 burgs generated | burgs_and_states.rs | Spacing formula used placeholder map span (700) → initial spacing <1 skipped loop | `map_span()` derives real dimensions from cell bounding box |
+| States never expanded (all cells neutral) | burgs_and_states.rs | `expand_states` read `pack.states` before that field was populated; capitals/expansionism lookups failed silently | Takes local `states: &[State]` + `capital_cells` as explicit args |
 
 ---
 
 ## Current State (as of last session end)
 
-- **135 tests passing**, clippy `-D warnings` clean, fmt clean
-- **End-to-end verified** at 100k cells: 63k pack cells, 21k rivers, 24s total in debug, 1.67s in release
+- **138 tests passing**, clippy `-D warnings` clean, fmt clean
+- **End-to-end cultural layer verified**: 12 cultures, 15 states, 5605 burgs,
+  1437 provinces in ~0.9s release on default seed
+- Terrain baseline still holds: 63k pack cells at 100k grid, ~1.67s release
 - **Entity structs defined** in `entities.rs`: Culture, Burg, State, Province,
   Religion, Regiment, Marker, Zone, Route, DiplomacyRelation, CultureType,
   FeatureGroup
@@ -199,80 +236,77 @@ ocean) whose heights emerge from templates naturally.
 
 ### ○ IN PROGRESS — Milestone C: Cultural Layer
 
-#### C-prereq (PARTIALLY DONE — entities/options/PackCells exist, need compile check)
-Entity structs written but not yet compiled/tested as a group. Verify build passes.
+**Numbering note**: the original plan had Routes=C3 / Provinces=C5. Provinces
+was completed early (as C3 above). Remaining steps are renumbered:
 
-#### C0 — rank_cells (~0.5 day)
-Fill `suitability_scores` and `rural_population` on PackCells.
-Formula: biome habitability + river flux bonus + coast/harbor bonus − elevation
-penalty, divided by 5 for suitability; multiplied by area ratio for population.
-Uses `calculate_moisture()` already in biomes.rs.
+#### DONE: rank_cells (C0), cultures (C1), burgs/states (C2), provinces (C3), pipeline wiring
 
-#### C1 — Cultures Generator (~1–1.5 days)
-Select culture archetypes weighted by probability, place centers at top-suitability
-cells with min-distance rejection (biased random toward high scores), define types
-from biome+harbor rules, assign expansionism, then BFS expansion with type-specific
-cross-cost penalties. Key functions: `selectCultures`, `placeCenter`,
-`defineCultureType`, `defineCultureExpansionism`, `expandCultures`.
+#### C4-prep — Faithfulness refactor (~0.5 day)
+1. Split `define_state_forms` + `define_burg_features` out of
+   `generate_burgs_and_states` into standalone pub fns invoked from
+   `App::generate` at their JS pipeline positions (forms after religions;
+   burg features after provinces)
+2. Entity extensions: `Burg{port,citadel,walls,plaza,temple,shanty}` actually
+   stored by specify_burgs/define_burg_features (currently computed then
+   dropped); `Regiment.cell`; `Religion{expansion,expansionism}`; new `Route`
+   entity; road-marking column on cells
+3. `collect_statistics`: state area (sum of polygon areas), neighbors, center
+   via multi-source BFS pole approximation -> enables full JS form-tier logic
 
-Tests: ≥1 culture placed, every populated land cell assigned, types distributed.
+NOTE: this refactor shifts the RNG stream; downstream outputs will differ
+from the 6e0d7690 run. Structural tests must still pass.
 
-#### C2 — Burgs & States (~1.5–2 days, most complex)
-Place capitals at top-scored suitable cells with quadtree-style spacing rejection;
-create States around them with names from culture bases; place towns at remaining
-suitable cells; expand states via BFS using culture affinity + expansionism score;
-normalize sizes (remove enclaves); find geographic poles (furthest-from-border
-cells); assign burg features (port/citadel/temple/market/plaza/walls); generate
-full bilateral diplomacy matrix; collect statistics.
+#### C4 — Routes Generator (~1 day)
+Main roads between capital pairs (Dijkstra on pack adjacency, biome movement
+cost + elevation bands), trails from towns to nearest road node, searoutes
+between port pairs across water (haven/harbor columns). Urquhart graph on cell
+centers via delaunator (already a dep) prunes local connections exactly like
+JS. Mark cells with road flags for downstream markers (bridges). New Route
+entity: `{index, kind: Road|Trail|Searoute, feature_id, cell_path, burgs}`.
 
-Sub-functions: placeCapitals, createStates, placeTowns, expandStates,
-normalizeStates, getPoles, specifyBurgs, collectStatistics, generateDiplomacy.
+Tests: roads connect same-feature capitals; trails terminate on roads;
+searoutes link ports; determinism under fixed seed.
 
-Tests: capitals exist, states non-empty, towns > capitals, state areas roughly
-proportional to expansionism, diplomacy matrix symmetric.
+#### C5 — Religions Generator (~1 day)
+Port religions-generator.js: folk religions per culture, organized religions
+(gauss count, candidate cells near culture centers), specify types/forms/
+deities, `expansion` modes global/culture/state, defineOrigins heresies/cults
+near organized centers, hierarchical priority expansion (organized > heresy >
+cult > folk) with passage costs, spreadFolkReligions. Then wire theocracy:
+state form "Theocracy" when dominant religion expansion == "state"; temple
+rule in define_burg_features reads religion_ids + theocracy states.
 
-#### C3 — Routes Generator (~1 day)
-Pathfind roads between capital pairs (A*/Dijkstra on adjacency graph),
-trails between towns→nearest road node, searoutes between port pairs.
-Movement cost from biome movement_cost table.
-
-Tests: routes connect expected endpoints, cost respects biome difficulty.
-
-#### C4 — Religions Generator (~0.5–1 day)
-Select religion types (Organized/Heresy/Cult/Folk), place centers,
-hierarchical expansion (organized > heresy > cult > folk).
-
-Tests: non-empty religion set, each has center + type.
-
-#### C5 — Provinces Generator (~0.5 day)
-Group burgs into provinces within states, resolve overlaps,
-find geographic poles (furthest-from-border cells) for label placement.
-
-Tests: provinces ⊆ states, each has pole.
+Tests: every culture has a religion; populated land covered; theocracy states
+appear on suitable seeds; determinism.
 
 #### C6 — Military Generator (~0.5 day)
-Calculate total force per state from population + area, distribute across
-regiments by unit-type weights (Infantry/Cavalry/Archers/Elephants/etc.).
+Force per state from population x area modifiers; distribute regiments by unit
+type weights (`options.military_unit_types`); passUnitLimits biome gates;
+regiment nodes placed/merged near capitals (mergeable when same unit type).
 
-Tests: regiments exist for large states, force totals match.
+Tests: large states have regiments; troop totals match force calc; merge respects unit rule.
 
-#### C7 — Markers Generator (~0.5 day)
-Place markers by biome/culture rule table. MarkerKind enum for rendering later.
+#### C7 — Markers Generator (~1 day)
+All ~17 placers: volcano, hot spring, water source, mine, bridge, inn,
+lighthouse, waterfall, battlefield, dungeon, lake/sea/hill monster, sacred
+mountain/forest/pines etc. Rule tables keyed on biomes/rivers/lakes/roads/burgs.
 
-Tests: markers on valid terrain.
+Tests: markers appear only under matching terrain conditions; valid cells; deterministic counts.
 
 #### C8 — Zones Generator (~0.5 day)
-Create zone polygons for climate regions.
+Event zones as data blobs `{kind, cells}`: invasion, rebels, proselytism,
+crusade, disease, disaster, eruption, avalanche. Anchors from burgs/biomes/
+volcanoes; blob growth via adjacency BFS with kind-specific costs.
 
-Tests: zones cover expected area.
+Tests: kinds sampled within weights; blobs non-empty; determinism.
 
 #### C9 — Deferred Naming Pass (~0.5 day)
-Re-run Rivers.specify(), Features.specify(), lake naming now that cultures
-exist. Uses existing names module with culture-specific bases.
+Rivers.specify (names from discharge/type via culture bases), lake naming +
+height into Feature.name/lake_height (Lakes.getName/getHeight). Verify
+markup_pack groups cover Features.specify defineGroup cases.
 
-Tests: named rivers/lakes/features have non-empty names.
+Tests: named rivers/lakes non-empty post-pass.
 
----
 
 ### ○ PENDING — Milestone D: Tail & Performance
 
