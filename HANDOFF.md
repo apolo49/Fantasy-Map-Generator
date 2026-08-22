@@ -2,7 +2,7 @@
 
 > **Purpose**: Context restoration for the next session. Read this before touching any code.
 >
-> **Last updated**: Milestone C through C6 (military). C7 Markers / C8 Zones / C9 Naming remain.
+> **Last updated**: **MILESTONE C COMPLETE** — full cultural layer through C9 naming.
 >
 > **Branch**: `feature/rust` | **Latest commit**: `6e0d7690` | **Tests**: 138 green
 
@@ -149,7 +149,25 @@ ocean) whose heights emerge from templates naturally.
 
 **End-to-end**: routes 11646, religions 18, regiments 17025 on default seed.
 
-**Remaining**: C7 markers (~17 placers), C8 zones, C9 naming (Rivers.specify + lake names), close-out.
+### Milestone C final steps (commits 361f270c..7653bdd2)
+| Step | Module | Notes |
+|---|---|---|
+| C7 | markers_generator.rs | 32 rule tables, JS quantity curve, occupied-cell guard; icons = stable keys; notes/legends deferred |
+| C8 | zones_generator.rs | 11 event kinds w/ JS quantities+blob sizes; diplomacy proxy for campaign anchors; Zone.name added |
+| C9 | naming.rs | specify_rivers (basins, culture names, riverTypes nouns) + name_lakes |
+
+**Final pipeline order in App::generate (verified == main.js):**
+rank_cells -> cultures -> burgs/states -> routes -> religions ->
+define_state_forms -> provinces -> define_burg_features ->
+Rivers.specify/lake names -> military -> markers -> zones
+
+**End-to-end (default seed)**: 12 cultures, 15 states, ~9000 burgs,
+~2000 provinces, ~11600 routes, 18 religions, ~17000 regiments,
+~900 markers, ~14 zones.
+
+**Deferred to later milestones**: COA (D1), adjective titles +
+full religion/meaning wordlists (names-data pass), notes/legends
+(Phase 5), province true poles (fmg-geom), regiment quadtree merge (D4).
 ---
 
 ## Architecture Decisions (DO NOT CHANGE WITHOUT UNDERSTANDING WHY)
