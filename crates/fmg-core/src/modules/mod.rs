@@ -14,4 +14,5 @@ pub mod names;
 pub mod provinces_generator;
 pub mod regraph;
 pub mod river_generator;
+pub mod routes_generator;
 pub mod voronoi;

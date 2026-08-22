@@ -235,7 +235,7 @@ impl App {
             &mut self.rng,
         );
 
-        // Routes.generate();  ← C4
+        crate::modules::routes_generator::generate_routes(&mut self.state.pack, &self.state.grid);
         // Religions.generate();  ← C5
 
         crate::modules::burgs_and_states::define_state_forms(&mut self.state.pack, &mut self.rng);
