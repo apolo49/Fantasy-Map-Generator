@@ -342,6 +342,29 @@ pub fn calculate_moisture(pack: &Pack, grid: &Grid, cell_id: usize) -> f64 {
     crate::utils::number_utils::round_to(4.0 + mean, 0)
 }
 
+/// Assign biome ids to every pack cell using the layered classifier.
+pub fn assign_biomes(pack: &mut Pack, grid: &Grid) {
+    let cell_count = pack.cells.len();
+    let mut biome_ids = vec![0_u8; cell_count];
+    for (cell_id, biome_slot) in biome_ids.iter_mut().enumerate() {
+        let temperature = f64::from(crate::climate::annual_mean_temperature_celsius(
+            &grid.climate,
+            pack.cells.grid_cell_indices[cell_id] as usize,
+        ));
+        let moisture = calculate_moisture(pack, grid, cell_id);
+        let grid_ref = pack.cells.grid_cell_indices[cell_id] as usize;
+        let has_river = pack.cells.river_ids[cell_id] != 0;
+        *biome_slot = assign_biome(
+            pack.cells.heights[cell_id],
+            temperature,
+            moisture,
+            has_river,
+            &grid.climate,
+            grid_ref,
+        );
+    }
+    pack.cells.biome_ids = biome_ids;
+}
 #[cfg(test)]
 mod tests {
     use super::*;

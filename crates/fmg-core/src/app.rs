@@ -38,6 +38,8 @@ pub struct AppState {
     desired_cell_count: u32,
     /// Coarse generation grid.
     pub grid: Grid,
+    /// Refined pack graph (built by regraph + downstream passes).
+    pub pack: crate::pack::Pack,
     /// Globe frame for the current map (zero until climate passes run).
     pub map_coordinates: crate::pipeline::MapCoordinates,
 }
@@ -175,11 +177,42 @@ impl App {
         );
         self.state.map_coordinates = coordinates;
 
-        // Features.markupPack();
-        // create_default_ruler();
-
-        // Rivers.generate();
-        // Biomes.define();
+        let started_pack = std::time::Instant::now();
+        self.state.pack = crate::modules::regraph::regraph(&self.state.grid);
+        crate::modules::markup_pack::markup_pack(&mut self.state.pack, graph_width, graph_height);
+        crate::modules::lakes::assign_lake_heights(&mut self.state.pack);
+        let working_heights: Vec<f32> = self
+            .state
+            .pack
+            .cells
+            .heights
+            .iter()
+            .map(|&h| f32::from(h))
+            .collect();
+        crate::modules::lakes::detect_close_lakes(
+            &mut self.state.pack,
+            &working_heights,
+            self.generation.lake_elevation_limit,
+        );
+        let _lake_out_cells = crate::modules::lakes::define_climate_data(
+            &mut self.state.pack,
+            &self.state.grid,
+            &working_heights,
+            self.generation.height_exponent,
+        );
+        crate::modules::river_generator::generate_rivers(
+            &mut self.state.pack,
+            &self.state.grid,
+            &self.generation,
+            true,
+        );
+        crate::modules::biomes::assign_biomes(&mut self.state.pack, &self.state.grid);
+        info!(
+            "Pack ready in {:.2?}: {} cells, {} rivers",
+            started_pack.elapsed(),
+            self.state.pack.cells.len(),
+            self.state.pack.rivers.len()
+        );
 
         // rank_cells();
         // Cultures.generate();
