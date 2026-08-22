@@ -17,6 +17,14 @@ pub fn rank_cells(pack: &mut Pack) {
     pack.cells.suitability_scores = vec![0.0; cell_count];
     pack.cells.rural_population = vec![0.0; cell_count];
 
+    // Per-cell id columns are owned by later stages; size them now so every
+    // stage can index freely (JS allocates these up front in `pack`).
+    ensure_column_len(&mut pack.cells.culture_ids, cell_count, 0);
+    ensure_column_len(&mut pack.cells.burg_ids, cell_count, 0);
+    ensure_column_len(&mut pack.cells.state_ids, cell_count, 0);
+    ensure_column_len(&mut pack.cells.province_ids, cell_count, 0);
+    ensure_column_len(&mut pack.cells.religion_ids, cell_count, 0);
+
     // Flux normalization references (all f64 for consistent math).
     let flux_values: Vec<f64> = pack
         .cells
@@ -113,6 +121,13 @@ pub fn rank_cells(pack: &mut Pack) {
         } else {
             0.0
         };
+    }
+}
+
+/// Resize a per-cell column to `cell_count` when it was never allocated.
+fn ensure_column_len<T: Clone>(column: &mut Vec<T>, cell_count: usize, default_value: T) {
+    if column.len() != cell_count {
+        *column = vec![default_value; cell_count];
     }
 }
 

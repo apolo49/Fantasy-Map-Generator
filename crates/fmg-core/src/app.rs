@@ -220,15 +220,36 @@ impl App {
             self.state.pack.rivers.len()
         );
 
-        // rank_cells();
-        // Cultures.generate();
-        // Cultures.expand();
-        // BurgsAndStates.generate();
-        // Routes.generate();
-        // BurgsAndStates.define_state_forms();
-        // Provinces.generate();
-        // Provinces.get_poles();
-        // BurgsAndStates.define_burg_features();
+        // -- Cultural layer: rank, cultures, burgs/states, provinces --
+        crate::modules::cultural::rank_cells(&mut self.state.pack);
+        crate::modules::cultures_generator::generate_cultures(
+            &mut self.state.pack,
+            &self.state.grid,
+            &self.generation,
+            &mut self.rng,
+        );
+        crate::modules::burgs_and_states::generate_burgs_and_states(
+            &mut self.state.pack,
+            &self.state.grid,
+            &self.generation,
+            &mut self.rng,
+        );
+        let mut name_generator = crate::modules::names::NameGenerator::new();
+        crate::modules::provinces_generator::generate_provinces(
+            &mut self.state.pack,
+            &self.generation,
+            &mut self.rng,
+            &mut name_generator,
+        );
+
+        info!(
+            "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",
+            started_pack.elapsed(),
+            self.state.pack.cultures.len().saturating_sub(1),
+            self.state.pack.states.len().saturating_sub(1),
+            self.state.pack.burgs.len().saturating_sub(1),
+            self.state.pack.provinces.len().saturating_sub(1),
+        );
 
         // Rivers.specify();
         // Features.specify();

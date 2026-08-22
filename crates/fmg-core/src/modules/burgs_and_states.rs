@@ -60,7 +60,7 @@ pub fn generate_burgs_and_states(
     place_towns(pack, grid, options, rng);
 
     // -- 4. Expand states via Dijkstra-like BFS --
-    expand_states(pack);
+    expand_states(pack, &capital_cells, &states);
 
     // -- 5. Normalize sizes (remove enclaves) --
     normalize_states(pack);
@@ -123,7 +123,7 @@ fn place_capitals(pack: &Pack, options: &GenerationOptions, rng: &mut StdRng) ->
         return capitals;
     }
 
-    let map_diagonal = f64::from(grid_width_hint()) + f64::from(grid_height_hint());
+    let map_diagonal = map_span(pack);
     let mut spacing = map_diagonal / 2.0 / count as f64;
 
     let mut placed_positions: Vec<(f64, f64)> = Vec::new();
@@ -155,11 +155,19 @@ fn place_capitals(pack: &Pack, options: &GenerationOptions, rng: &mut StdRng) ->
     capitals
 }
 
-fn grid_width_hint() -> u32 {
-    400
-} // placeholder; actual width passed via grid in production
-fn grid_height_hint() -> u32 {
-    300
+/// Approximate `graphWidth + graphHeight` from the cell bounding box.
+fn map_span(pack: &Pack) -> f64 {
+    let Some(last) = pack.cells.center_points.last() else {
+        return 0.0;
+    };
+    let mut max_x = 0.0_f64;
+    let mut max_y = 0.0_f64;
+    for point in &pack.cells.center_points {
+        max_x = max_x.max(point.x);
+        max_y = max_y.max(point.y);
+    }
+    let _ = last;
+    max_x + max_y
 }
 
 /// Place secondary settlements (towns) at remaining suitable cells.
@@ -192,7 +200,7 @@ fn place_towns(pack: &mut Pack, _grid: &Grid, options: &GenerationOptions, rng: 
         (options.culture_count as usize * 50).min(scored.len())
     };
 
-    let map_span = f64::from(400 + 300); // placeholder; use actual dimensions
+    let map_span = map_span(pack);
     let mut spacing = map_span / 150.0 / ((desired_towns as f64).powf(0.7) / 66.0);
     let mut burgs_added = 0_usize;
 
@@ -236,7 +244,7 @@ fn place_towns(pack: &mut Pack, _grid: &Grid, options: &GenerationOptions, rng: 
 }
 
 /// Dijkstra-like BFS expanding states from their capitals.
-fn expand_states(pack: &mut Pack) {
+fn expand_states(pack: &mut Pack, capital_cells: &[usize], states: &[State]) {
     #[derive(PartialEq)]
     struct QueueEntry {
         cost: f64,
@@ -260,19 +268,6 @@ fn expand_states(pack: &mut Pack) {
     let cell_count = pack.cells.len();
 
     // Reset state assignment except capitals.
-    let capital_cells: Vec<usize> = pack
-        .states
-        .iter()
-        .filter(|s| s.index > 0)
-        .map(|s| {
-            pack.burgs
-                .get(s.capital_burg as usize)
-                .map(|b| b.cell as usize)
-                .unwrap_or(usize::MAX)
-        })
-        .take_while(|&c| c != usize::MAX)
-        .collect();
-
     for cell_id in 0..cell_count {
         if !capital_cells.contains(&cell_id) {
             pack.cells.state_ids[cell_id] = 0;
@@ -283,7 +278,7 @@ fn expand_states(pack: &mut Pack) {
     let mut heap: BinaryHeap<QueueEntry> = BinaryHeap::new();
     let mut best_cost: Vec<f64> = vec![f64::INFINITY; cell_count];
 
-    for &capital_cell in &capital_cells {
+    for &capital_cell in capital_cells {
         if capital_cell >= cell_count {
             continue;
         }
@@ -307,8 +302,7 @@ fn expand_states(pack: &mut Pack) {
         let Some(neighbors) = pack.cells.neighboring_cells.get(entry.cell) else {
             continue;
         };
-        let state = match pack
-            .states
+        let state = match states
             .iter()
             .find(|s| i64::from(s.index) == i64::from(entry.state))
         {
