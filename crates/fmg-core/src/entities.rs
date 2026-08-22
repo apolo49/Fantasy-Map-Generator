@@ -78,6 +78,23 @@ pub struct Burg {
     pub is_capital: bool,
     /// Population estimate.
     pub population: f64,
+    /// Water-body feature id the port fronts; `0` when not a port
+    /// (JS `b.port`).
+    pub port: u32,
+    /// Settlement class from terrain/ports (JS `getType`): one of
+    /// `"Naval"`, `"Lake"`, `"Highland"`, `"River"`, `"Nomadic"`,
+    /// `"Hunting"`, `"Generic"`.
+    pub burg_type: String,
+    /// Always fortified keep (capitals) or probabilistic by population.
+    pub citadel: bool,
+    /// Defensive walls, probabilistic by population/capital status.
+    pub walls: bool,
+    /// Market square, probabilistic by population.
+    pub plaza: bool,
+    /// Temple, boosted under theocracy states (JS `defineBurgFeatures`).
+    pub temple: bool,
+    /// Shanty town outside walls for large unwalled populations.
+    pub shanty: bool,
 }
 
 /// An organized political territory.
@@ -101,6 +118,25 @@ pub struct State {
     pub campaign: String,
     /// State form: `"Kingdom"`, `"Republic"` etc.
     pub form: &'static str,
+    /// Form display noun (JS `formName`, e.g. `"Grand Duchy"`); empty until
+    /// `define_state_forms` runs.
+    pub form_name: String,
+    /// Display title combining form and name (JS `fullName`).
+    pub full_name: String,
+    /// Founding culture's type; `"Naval"` states use naval diplomacy/forms.
+    pub state_type: CultureType,
+    /// Capital cell (JS `center`), anchor for religion/COA lookups.
+    pub center_cell: u32,
+    /// Total area in square units, filled by `collect_statistics`.
+    pub area: f64,
+    /// Urban population sum (burgs inside the state).
+    pub urban_population: f64,
+    /// Rural population sum (cells inside the state).
+    pub rural_population: f64,
+    /// Burg count inside the state.
+    pub burgs_count: u32,
+    /// Adjacent state ids (JS `neighbors` set from collectStatistics).
+    pub neighbors: Vec<u32>,
 }
 
 /// Bilateral relation between two states.
@@ -155,6 +191,74 @@ pub struct Religion {
     pub color_index: u32,
     /// Number of cells claimed.
     pub cells_count: u32,
+    /// Spread mode (JS `expansion`): `"global"`, `"culture"`, or `"state"`.
+    pub expansion: ReligionExpansion,
+    /// Per-type growth rate multiplier (JS `expansionismMap`).
+    pub expansionism: f64,
+}
+
+/// How far a religion may spread (JS `expansion` strings).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReligionExpansion {
+    /// Spreads anywhere on the map.
+    #[default]
+    Global,
+    /// Confined to cells of its founding culture.
+    Culture,
+    /// Confined to the bounds of its founding state.
+    State,
+}
+
+impl ReligionExpansion {
+    /// JS string form, used for save-file parity.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Global => "global",
+            Self::Culture => "culture",
+            Self::State => "state",
+        }
+    }
+}
+
+/// A land/water route between settlements (JS `routes` entries).
+#[derive(Debug, Clone, Default)]
+pub struct Route {
+    /// Numeric identifier; position inside `Pack::routes`.
+    pub index: u32,
+    /// Road, trail, or sea route class.
+    pub kind: RouteKind,
+    /// Land/water feature the route traverses (renderer clips by it).
+    pub feature_id: u32,
+    /// Ordered pack cells from origin to destination. Point-resampled
+    /// polylines are a rendering concern and stay out of core.
+    pub cell_path: Vec<u32>,
+    /// Burg ids lying along or at the ends of this route.
+    pub burgs: Vec<u32>,
+}
+
+/// Route classification matching JS route groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RouteKind {
+    /// Inter-capital highways (JS group `"roads"`).
+    #[default]
+    Road,
+    /// Town-to-road connector paths (JS group `"trails"`).
+    Trail,
+    /// Open-water port-to-port lanes (JS group `"searoutes"`).
+    Searoute,
+}
+
+impl RouteKind {
+    /// JS group label for save/render mapping.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Road => "roads",
+            Self::Trail => "trails",
+            Self::Searoute => "searoutes",
+        }
+    }
 }
 
 /// Administrative subdivision within a state.
@@ -183,6 +287,8 @@ pub struct Regiment {
     pub index: u32,
     /// Owning state id.
     pub state_id: i32,
+    /// Pack cell where the regiment musters (army node).
+    pub cell: u32,
     /// Unit type, e.g. `"Infantry"`, `"Cavalry"`, `"Elephants"`.
     pub unit_type: String,
     /// Number of troops.

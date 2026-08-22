@@ -220,7 +220,7 @@ impl App {
             self.state.pack.rivers.len()
         );
 
-        // -- Cultural layer: rank, cultures, burgs/states, provinces --
+        // -- Cultural layer: rank, cultures, burgs/states (JS pipeline order) --
         crate::modules::cultural::rank_cells(&mut self.state.pack);
         crate::modules::cultures_generator::generate_cultures(
             &mut self.state.pack,
@@ -234,6 +234,12 @@ impl App {
             &self.generation,
             &mut self.rng,
         );
+
+        // Routes.generate();  ← C4
+        // Religions.generate();  ← C5
+
+        crate::modules::burgs_and_states::define_state_forms(&mut self.state.pack, &mut self.rng);
+
         let mut name_generator = crate::modules::names::NameGenerator::new();
         crate::modules::provinces_generator::generate_provinces(
             &mut self.state.pack,
@@ -241,6 +247,8 @@ impl App {
             &mut self.rng,
             &mut name_generator,
         );
+
+        crate::modules::burgs_and_states::define_burg_features(&mut self.state.pack, &mut self.rng);
 
         info!(
             "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",

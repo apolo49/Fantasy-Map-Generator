@@ -24,6 +24,7 @@ pub fn rank_cells(pack: &mut Pack) {
     ensure_column_len(&mut pack.cells.state_ids, cell_count, 0);
     ensure_column_len(&mut pack.cells.province_ids, cell_count, 0);
     ensure_column_len(&mut pack.cells.religion_ids, cell_count, 0);
+    ensure_column_len(&mut pack.cells.road_flags, cell_count, false);
 
     // Flux normalization references (all f64 for consistent math).
     let flux_values: Vec<f64> = pack

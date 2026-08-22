@@ -10,10 +10,12 @@ use std::collections::{BinaryHeap, HashMap};
 use rand::Rng;
 use rand::rngs::StdRng;
 
-use crate::entities::{Burg, DiplomacyRelation, State};
+use crate::entities::{Burg, CultureType, DiplomacyRelation, State};
 use crate::graph::Grid;
+use crate::modules::features::FeatureKind;
 use crate::options::GenerationOptions;
 use crate::pack::Pack;
+use crate::utils::probability_utils::{chance, gauss_clamped, weighted_choice};
 
 const SEA_LEVEL: u8 = 20;
 
@@ -43,6 +45,11 @@ pub fn generate_burgs_and_states(
         let state_index = (state_ordinal + 1) as u32;
         let culture_id = pack.cells.culture_ids[capital_cell];
         let expansionism = rng.random::<f64>() * options.size_variety + 1.0;
+        // JS: state type is the founding culture's type ("Naval" etc.)
+        let state_type = pack
+            .cultures
+            .get(culture_id as usize)
+            .map_or(CultureType::Generic, |c| c.culture_type);
 
         pack.cells.state_ids[capital_cell] = state_index as i16;
         pack.cells.burg_ids[capital_cell] = state_ordinal as u32 + 1;
@@ -52,6 +59,8 @@ pub fn generate_burgs_and_states(
             culture_id,
             expansionism,
             capital_burg: state_ordinal as u32 + 1,
+            state_type,
+            center_cell: capital_cell as u32,
             ..Default::default()
         });
     }
@@ -75,10 +84,9 @@ pub fn generate_burgs_and_states(
 
     // -- 7. Specify burgs (ports, population, features) --
     specify_burgs(pack, grid, rng);
-    define_burg_features(pack, rng);
 
-    // -- 8. Government forms (religion-driven theocracy deferred to religions milestone) --
-    define_state_forms(&mut states, rng);
+    // -- 8. Statistics (area/neighbors/population per state) --
+    collect_statistics(pack);
 
     // -- 9. Diplomacy --
     generate_diplomacy(&mut states, rng);
@@ -404,112 +412,358 @@ fn normalize_states(pack: &mut Pack) {
     }
 }
 
-/// Assign port status, population estimates, and coordinates to burgs.
-fn specify_burgs(pack: &mut Pack, _grid: &Grid, rng: &mut StdRng) {
-    for burg in pack.burgs.iter_mut() {
-        if burg.index == 0 {
+/// Assign port status, population, and settlement class to every burg.
+///
+/// Faithful port of JS `specifyBurgs`: ports are coastline burgs on warm
+/// water bodies (`temp > 0 °C`) that are either capitals with any harbor or
+/// towns with a prime harbor (`water_neighbor_counts == 1`). Population
+/// keeps urbanization near the JS 10% rate.
+fn specify_burgs(pack: &mut Pack, grid: &Grid, rng: &mut StdRng) {
+    let cell_count = pack.cells.len();
+    for burg_index in 1..pack.burgs.len() {
+        let cell = pack.burgs[burg_index].cell as usize;
+        if cell >= cell_count {
             continue;
         }
-        let cell = burg.cell as usize;
-        if pack.cells.heights.get(cell).is_none() {
-            continue;
+
+        let haven = pack.cells.haven_cells[cell];
+        let is_port_burg = if haven != 0 && (haven as usize) < cell_count {
+            let g = pack.cells.grid_cell_indices[cell] as usize;
+            let temp = crate::climate::annual_mean_temperature_celsius(&grid.climate, g);
+            let water_body = pack.cells.feature_ids[haven as usize];
+            let harbor_count = f64::from(pack.cells.water_neighbor_counts[cell]);
+            let body_ok = pack
+                .features
+                .iter()
+                .any(|f| f.index == water_body && f.cell_count > 1);
+            temp > 0.0
+                && body_ok
+                && ((pack.burgs[burg_index].is_capital && harbor_count > 0.0)
+                    || harbor_count == 1.0)
+        } else {
+            false
+        };
+        pack.burgs[burg_index].port = if is_port_burg {
+            pack.cells.feature_ids[haven as usize]
+        } else {
+            0
         };
 
-        // Port status: coastal burgs with warm climate.
-        let haven = pack.cells.haven_cells.get(cell).copied().unwrap_or(0);
-        if haven != 0 && (haven as usize) < pack.cells.feature_ids.len() {
-            burg.population *= 1.3; // port bonus
+        // Population: suitability base plus small id/cell jitter terms.
+        let s = f64::from(pack.cells.suitability_scores[cell]);
+        let i = f64::from(burg_index as u32);
+        let c = f64::from(cell as u32 % 100);
+        let mut population = (s / 8.0 + i / 1000.0 + c / 1000.0).max(0.1);
+        if pack.burgs[burg_index].is_capital {
+            population *= 1.3;
         }
-
-        // Population: suitability-based with randomness.
-        let base_pop = f64::from(*pack.cells.suitability_scores.get(cell).unwrap_or(&0.0_f32))
-            / 8.0
-            + f64::from(burg.index) / 1000.0;
-        burg.population = base_pop.max(0.1) * (0.5 + rng.random::<f64>() * 3.0);
-        if burg.is_capital {
-            burg.population *= 1.3;
+        if is_port_burg {
+            population *= 1.3;
         }
+        population *= gauss_clamped(rng, 2.0, 3.0, 0.6, 20.0, 3);
+        pack.burgs[burg_index].population = crate::utils::number_utils::round_to(population, 3);
 
-        // Shift river-adjacent burgs slightly for organic placement.
-        if pack.cells.river_ids[cell] != 0 {
-            let shift = (f64::from(pack.cells.river_fluxes[cell]) / 150.0).min(1.0);
-            if burg.index % 2 == 0 {
-                burg.name = format!("{}~", burg.name); // visual marker only
+        pack.burgs[burg_index].burg_type = get_burg_type(pack, cell, pack.burgs[burg_index].port);
+    }
+
+    // De-assign port status when a feature would have exactly one port (JS).
+    for feature in pack.features.iter() {
+        if feature.index == 0 || feature.is_land || feature.touches_map_edge {
+            continue;
+        }
+        let ports_on_body: Vec<usize> = (1..pack.burgs.len())
+            .filter(|&b| pack.burgs[b].port == feature.index)
+            .collect();
+        if ports_on_body.len() == 1 {
+            pack.burgs[ports_on_body[0]].port = 0;
+        }
+    }
+}
+
+/// Settlement class from local terrain (JS `getType`).
+fn get_burg_type(pack: &Pack, cell: usize, port: u32) -> String {
+    if port != 0 {
+        return "Naval".to_string();
+    }
+
+    let haven = pack.cells.haven_cells[cell];
+    if haven != 0 && (haven as usize) < pack.cells.len() {
+        let water_feature = pack.cells.feature_ids[haven as usize];
+        if let Some(f) = pack.features.iter().find(|f| f.index == water_feature)
+            && f.kind == FeatureKind::Lake
+        {
+            return "Lake".to_string();
+        }
+    }
+
+    if pack.cells.heights[cell] > 60 {
+        return "Highland".to_string();
+    }
+
+    if pack.cells.river_ids[cell] != 0 && f64::from(pack.cells.river_fluxes[cell]) >= 100.0 {
+        return "River".to_string();
+    }
+
+    let biome = pack.cells.biome_ids[cell];
+    let rural = f64::from(pack.cells.rural_population[cell]);
+    if pack.cells.burg_ids[cell] == 0 || rural <= 5.0 {
+        if rural < 5.0 && (1..=4).contains(&biome) {
+            return "Nomadic".to_string();
+        }
+        if biome > 4 && biome < 10 {
+            return "Hunting".to_string();
+        }
+    }
+
+    "Generic".to_string()
+}
+
+/// Aggregate per-state area, population, burg counts, and neighbor sets
+/// (JS `collectStatistics`). Neighbors include the neutral id `0`, matching
+/// the JS set semantics.
+pub fn collect_statistics(pack: &mut Pack) {
+    for state in pack.states.iter_mut() {
+        state.area = 0.0;
+        state.urban_population = 0.0;
+        state.rural_population = 0.0;
+        state.burgs_count = 0;
+        state.neighbors.clear();
+    }
+
+    for cell in 0..pack.cells.len() {
+        if pack.cells.heights[cell] < SEA_LEVEL {
+            continue;
+        }
+        let state_id = i32::from(pack.cells.state_ids[cell]);
+        if state_id <= 0 || state_id as usize >= pack.states.len() {
+            continue;
+        }
+        let state = &mut pack.states[state_id as usize];
+
+        for &neighbor in &pack.cells.neighboring_cells[cell] {
+            let n_state = pack.cells.state_ids[neighbor as usize];
+            if pack.cells.heights[neighbor as usize] >= SEA_LEVEL
+                && n_state != pack.cells.state_ids[cell]
+                && !state
+                    .neighbors
+                    .contains(&(u32::try_from(n_state.max(0)).unwrap_or(0)))
+            {
+                state
+                    .neighbors
+                    .push(u32::try_from(n_state.max(0)).unwrap_or(0));
             }
-            let _ = shift;
+        }
+
+        state.cells_count += 1;
+        state.area += f64::from(pack.cells.polygon_areas[cell]);
+        state.rural_population += f64::from(pack.cells.rural_population[cell]);
+        let burg_id = pack.cells.burg_ids[cell];
+        if burg_id != 0
+            && let Some(burg) = pack.burgs.get(burg_id as usize)
+        {
+            state.urban_population += burg.population;
+            state.burgs_count += 1;
         }
     }
 }
 
 /// Assign citadel/walls/plaza/temple/shanty features based on population.
-fn define_burg_features(pack: &mut Pack, rng: &mut StdRng) {
-    for burg in pack.burgs.iter_mut() {
-        if burg.index == 0 {
-            continue;
-        }
+///
+/// Runs after provinces in the pipeline (JS position) so state forms —
+/// and therefore the theocracy temple bonus — are already resolved.
+pub fn define_burg_features(pack: &mut Pack, rng: &mut StdRng) {
+    for burg_index in 1..pack.burgs.len() {
+        let burg = &mut pack.burgs[burg_index];
         let pop = burg.population;
 
-        // Citadel: always for capitals, probabilistic otherwise.
-        let has_citadel = burg.is_capital
-            || (pop > 50.0 && rng.random::<f64>() < 0.75)
-            || (pop > 15.0 && rng.random::<f64>() < 0.5)
-            || rng.random::<f64>() < 0.1;
+        burg.citadel = burg.is_capital
+            || (pop > 50.0 && chance(0.75, rng))
+            || (pop > 15.0 && chance(0.5, rng))
+            || chance(0.1, rng);
 
-        // Plaza: market square presence.
-        let has_plaza = pop > 20.0
-            || (pop > 10.0 && rng.random::<f64>() < 0.8)
-            || (pop > 4.0 && rng.random::<f64>() < 0.7)
-            || rng.random::<f64>() < 0.6;
+        burg.plaza = pop > 20.0
+            || (pop > 10.0 && chance(0.8, rng))
+            || (pop > 4.0 && chance(0.7, rng))
+            || chance(0.6, rng);
 
-        // Walls: defensive structures.
-        let has_walls = burg.is_capital
+        burg.walls = burg.is_capital
             || pop > 30.0
-            || (pop > 20.0 && rng.random::<f64>() < 0.75)
-            || (pop > 10.0 && rng.random::<f64>() < 0.5)
-            || rng.random::<f64>() < 0.1;
+            || (pop > 20.0 && chance(0.75, rng))
+            || (pop > 10.0 && chance(0.5, rng))
+            || chance(0.1, rng);
 
-        // Shanty town: informal settlement outside walls.
-        let has_shanty = pop > 60.0
-            || (pop > 40.0 && rng.random::<f64>() < 0.75)
-            || (pop > 20.0 && has_walls as i32 as f64 > 0.0 && rng.random::<f64>() < 0.4);
+        burg.shanty = pop > 60.0
+            || (pop > 40.0 && chance(0.75, rng))
+            || (pop > 20.0 && burg.walls && chance(0.4, rng));
 
-        // Store as boolean flags encoded in population modifiers (temporary).
-        // In Phase 3 these become proper fields on Burg.
-        if has_citadel {
-            burg.population += 0.001;
-        }
-        if has_plaza {
-            burg.population += 0.002;
-        }
-        if has_walls {
-            burg.population += 0.004;
-        }
-        if has_shanty {
-            burg.population += 0.008;
-        }
+        // Temple: guaranteed by size, boosted under theocratic states whose
+        // center follows a state-expansion religion.
+        let cell = burg.cell as usize;
+        let religion_id = pack.cells.religion_ids[cell];
+        let state_form = pack
+            .states
+            .get(burg.state_id.max(0) as usize)
+            .map_or("", |s| s.form);
+        let religion_boosted = religion_id != 0 && state_form == "Theocracy";
+        burg.temple = (religion_boosted && chance(0.5, rng))
+            || pop > 50.0
+            || (pop > 35.0 && chance(0.75, rng))
+            || (pop > 20.0 && chance(0.5, rng));
     }
 }
 
-/// Assign a government form to each state via weighted random draw.
+/// Assign government form, form noun, and full display title to each state.
 ///
-/// Mirrors `defineStateForms` generic/naval tables; theocracy and anarchy
-/// branches depend on religions (not yet ported) so only anarchy's small
-/// random chance is retained.
-fn define_state_forms(states: &mut [State], rng: &mut StdRng) {
+/// Full port of JS `defineStateForms`: monarchy tiers from area statistics,
+/// naval/generic splits by founding culture type, religion-driven theocracy,
+/// rare anarchy. Adjective-based titles (`"Ravian Empire"` style) arrive with
+/// the names-module adjective pass; titles currently use `"Form of Name"`.
+pub fn define_state_forms(pack: &mut Pack, rng: &mut StdRng) {
     const GENERIC: &[(&str, u32)] = &[("Monarchy", 25), ("Republic", 2), ("Union", 1)];
+    const NAVAL: &[(&str, u32)] = &[("Monarchy", 25), ("Republic", 8), ("Union", 3)];
+    const MONARCHY_TIERS: [&str; 5] = ["Duchy", "Grand Duchy", "Principality", "Kingdom", "Empire"];
+    const REPUBLIC_FORMS: &[(&str, u32)] = &[
+        ("Republic", 75),
+        ("Federation", 4),
+        ("Trade Company", 4),
+        ("Most Serene Republic", 2),
+        ("Oligarchy", 2),
+        ("Tetrarchy", 1),
+        ("Triumvirate", 1),
+        ("Diarchy", 1),
+        ("Junta", 1),
+    ];
+    const UNION_FORMS: &[(&str, u32)] = &[
+        ("Union", 3),
+        ("League", 4),
+        ("Confederation", 1),
+        ("United Kingdom", 1),
+        ("United Republic", 1),
+        ("United Provinces", 2),
+        ("Commonwealth", 1),
+        ("Heptarchy", 1),
+    ];
+    const THEOCRACY_FORMS: &[(&str, u32)] = &[
+        ("Theocracy", 20),
+        ("Brotherhood", 1),
+        ("Thearchy", 2),
+        ("See", 1),
+        ("Holy State", 1),
+    ];
+    const ANARCHY_FORMS: &[(&str, u32)] = &[
+        ("Free Territory", 2),
+        ("Council", 3),
+        ("Commune", 1),
+        ("Community", 1),
+    ];
 
-    for state in states.iter_mut().skip(1) {
-        // JS rolls P(0.01 - tier / 500) with area-derived tiers; flat 1% until
-        // area stats are wired in.
-        if rng.random::<f64>() < 0.01 {
-            state.form = "Anarchy";
-        } else if let Some(form) =
-            crate::utils::probability_utils::weighted_choice(rng, GENERIC).copied()
-        {
-            state.form = form;
+    let state_count = pack.states.len().saturating_sub(1);
+    if state_count == 0 {
+        return;
+    }
+
+    let mut areas: Vec<f64> = pack.states[1..].iter().map(|s| s.area).collect();
+    let median_area = median_of(&mut areas);
+    let mut descending: Vec<f64> = pack.states[1..].iter().map(|s| s.area).collect();
+    descending.sort_by(|a, b| b.total_cmp(a));
+    let empire_index = ((state_count as f64).powf(0.4).ceil() as usize)
+        .saturating_sub(2)
+        .min(descending.len() - 1);
+    let empire_min = descending[empire_index];
+
+    for state in pack.states.iter_mut().skip(1) {
+        let tier = if median_area > 0.0 {
+            let mut t = ((state.area / median_area) * 2.6).floor() as usize;
+            if t > 4 {
+                t = 4;
+            }
+            if t == 4 && state.area < empire_min {
+                t = 3;
+            }
+            t
         } else {
-            state.form = "Monarchy";
-        }
+            0
+        };
+
+        // Theocracy when the state religion spreads by state; also possible
+        // for organized cults (pre-religions this branch never triggers).
+        let center_religion = pack.cells.religion_ids[state.center_cell as usize];
+        let is_theocracy =
+            center_religion != 0 && (center_religion as usize) < pack.religions.len() && {
+                let religion = &pack.religions[center_religion as usize];
+                religion.expansion == crate::entities::ReligionExpansion::State
+                    || (chance(0.1, rng)
+                        && matches!(religion.religion_type.as_str(), "Organized" | "Cult"))
+            };
+        let is_anarchy = chance(0.01 - f64::from(tier as i32) / 500.0, rng);
+
+        let is_naval = state.state_type == CultureType::Naval;
+        state.form = if is_theocracy {
+            "Theocracy"
+        } else if is_anarchy {
+            "Anarchy"
+        } else if is_naval {
+            weighted_choice(rng, NAVAL).copied().unwrap_or("Monarchy")
+        } else {
+            weighted_choice(rng, GENERIC).copied().unwrap_or("Monarchy")
+        };
+
+        state.form_name = match state.form {
+            "Monarchy" => {
+                let mut form_name = MONARCHY_TIERS[tier].to_string();
+                let has_overlord = state
+                    .diplomacy
+                    .iter()
+                    .any(|(_, r)| matches!(r, DiplomacyRelation::Tributary));
+                if form_name == "Duchy"
+                    && state.neighbors.len() > 1
+                    && rng.random_range(0..6) < state.neighbors.len()
+                    && has_overlord
+                {
+                    form_name = "Marches".to_string();
+                } else if state.culture_id != 0 && has_overlord && chance(0.3, rng) {
+                    // JS reserves this for English-base cultures (base === 1).
+                    form_name = "Dominion".to_string();
+                }
+                form_name
+            }
+            "Republic" => pick_form(rng, REPUBLIC_FORMS),
+            "Union" => pick_form(rng, UNION_FORMS),
+            "Theocracy" => pick_form(rng, THEOCRACY_FORMS),
+            _ => pick_form(rng, ANARCHY_FORMS),
+        };
+
+        state.full_name = get_full_name(&state.name, &state.form_name);
+    }
+}
+
+fn pick_form(rng: &mut StdRng, pool: &[(&str, u32)]) -> String {
+    weighted_choice(rng, pool)
+        .copied()
+        .unwrap_or("Territory")
+        .to_string()
+}
+
+fn get_full_name(name: &str, form_name: &str) -> String {
+    if form_name.is_empty() {
+        return name.to_string();
+    }
+    if name.is_empty() {
+        return format!("The {form_name}");
+    }
+    format!("{form_name} of {name}")
+}
+
+fn median_of(values: &mut [f64]) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let mid = values.len() / 2;
+    if values.len().is_multiple_of(2) {
+        (values[mid - 1] + values[mid]) / 2.0
+    } else {
+        values[mid]
     }
 }
 

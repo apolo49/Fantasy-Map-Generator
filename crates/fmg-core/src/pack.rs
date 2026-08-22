@@ -66,6 +66,10 @@ pub struct PackCells {
     pub confluence_fluxes: Vec<f32>,
     /// Population-suitability score driving placement ranks (JS `s`).
     pub suitability_scores: Vec<f32>,
+
+    /// Whether a road passes through the cell (JS `cells.road`); set by the
+    /// routes generator, consumed by markers and pathfinding.
+    pub road_flags: Vec<bool>,
 }
 
 impl PackCells {
@@ -108,6 +112,9 @@ pub struct Pack {
     pub religions: Vec<crate::entities::Religion>,
     /// Administrative subdivisions.
     pub provinces: Vec<crate::entities::Province>,
+
+    /// Land/sea routes between settlements (JS `pack.routes`).
+    pub routes: Vec<crate::entities::Route>,
     /// Military formations.
     pub military: Vec<crate::entities::Regiment>,
     /// Point-of-interest markers.

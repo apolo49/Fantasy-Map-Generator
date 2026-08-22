@@ -157,6 +157,7 @@ fn build_pack_voronoi(
         states: Vec::new(),
         religions: Vec::new(),
         provinces: Vec::new(),
+        routes: Vec::new(),
         military: Vec::new(),
         markers: Vec::new(),
         zones: Vec::new(),
