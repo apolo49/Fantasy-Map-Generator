@@ -2,6 +2,10 @@
 
 > **Purpose**: Context restoration for the next session. Read this before touching any code.
 >
+> **Deep documentation**: docs/ — architecture, per-stage pipeline guides, algorithm
+> deep-dives, entity/column/option references, ADR log, deferred-work registry.
+> Start at docs/README.md. This file stays the short session digest.
+>
 > **Last updated**: **MILESTONE C COMPLETE** — full cultural layer through C9 naming.
 >
 > **Branch**: `feature/rust` | **Latest commit**: `6e0d7690` | **Tests**: 138 green
