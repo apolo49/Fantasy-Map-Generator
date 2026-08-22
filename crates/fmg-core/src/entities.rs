@@ -321,6 +321,8 @@ pub struct Zone {
     pub index: u32,
     /// Zone kind, e.g. `"Climate"`, `"Biome"`.
     pub zone_kind: String,
+    /// Display name (JS `name`, e.g. `"Ravian Invasion"`).
+    pub name: String,
     /// Member cell ids.
     pub cells: Vec<u32>,
 }

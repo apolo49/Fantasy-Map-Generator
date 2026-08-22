@@ -260,6 +260,7 @@ impl App {
 
         crate::modules::military_generator::generate_military(&mut self.state.pack, &mut self.rng);
         crate::modules::markers_generator::generate_markers(&mut self.state.pack, &mut self.rng);
+        crate::modules::zones_generator::generate_zones(&mut self.state.pack, &mut self.rng);
 
         info!(
             "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",

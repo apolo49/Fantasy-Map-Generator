@@ -19,3 +19,4 @@ pub mod religions_generator;
 pub mod river_generator;
 pub mod routes_generator;
 pub mod voronoi;
+pub mod zones_generator;
