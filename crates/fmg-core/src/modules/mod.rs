@@ -9,6 +9,7 @@ pub mod cultural;
 pub mod cultures_generator;
 pub mod features;
 pub mod lakes;
+pub mod markers_generator;
 pub mod markup_pack;
 pub mod military_generator;
 pub mod names;

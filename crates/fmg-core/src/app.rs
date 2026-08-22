@@ -259,6 +259,7 @@ impl App {
         crate::modules::burgs_and_states::define_burg_features(&mut self.state.pack, &mut self.rng);
 
         crate::modules::military_generator::generate_military(&mut self.state.pack, &mut self.rng);
+        crate::modules::markers_generator::generate_markers(&mut self.state.pack, &mut self.rng);
 
         info!(
             "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",
