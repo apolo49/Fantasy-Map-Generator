@@ -77,7 +77,10 @@ pub fn generate_burgs_and_states(
     specify_burgs(pack, grid, rng);
     define_burg_features(pack, rng);
 
-    // -- 8. Diplomacy --
+    // -- 8. Government forms (religion-driven theocracy deferred to religions milestone) --
+    define_state_forms(&mut states, rng);
+
+    // -- 9. Diplomacy --
     generate_diplomacy(&mut states, rng);
 
     pack.states = states;
@@ -489,6 +492,29 @@ fn define_burg_features(pack: &mut Pack, rng: &mut StdRng) {
         }
         if has_shanty {
             burg.population += 0.008;
+        }
+    }
+}
+
+/// Assign a government form to each state via weighted random draw.
+///
+/// Mirrors `defineStateForms` generic/naval tables; theocracy and anarchy
+/// branches depend on religions (not yet ported) so only anarchy's small
+/// random chance is retained.
+fn define_state_forms(states: &mut [State], rng: &mut StdRng) {
+    const GENERIC: &[(&str, u32)] = &[("Monarchy", 25), ("Republic", 2), ("Union", 1)];
+
+    for state in states.iter_mut().skip(1) {
+        // JS rolls P(0.01 - tier / 500) with area-derived tiers; flat 1% until
+        // area stats are wired in.
+        if rng.random::<f64>() < 0.01 {
+            state.form = "Anarchy";
+        } else if let Some(form) =
+            crate::utils::probability_utils::weighted_choice(rng, GENERIC).copied()
+        {
+            state.form = form;
+        } else {
+            state.form = "Monarchy";
         }
     }
 }

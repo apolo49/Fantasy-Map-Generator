@@ -11,6 +11,7 @@ pub mod features;
 pub mod lakes;
 pub mod markup_pack;
 pub mod names;
+pub mod provinces_generator;
 pub mod regraph;
 pub mod river_generator;
 pub mod voronoi;
