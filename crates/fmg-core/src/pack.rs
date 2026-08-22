@@ -94,6 +94,10 @@ pub struct Pack {
     /// Rivers flowing through the pack, ordered by id (1-based; slot
     /// alignment via [`River::index`]).
     pub rivers: Vec<River>,
+    /// Index of the dedicated north pole cell when active.
+    pub north_pole_index: Option<usize>,
+    /// Index of the dedicated south pole cell when active.
+    pub south_pole_index: Option<usize>,
 }
 
 /// One named river system: source-to-mouth cell chain plus geometry.

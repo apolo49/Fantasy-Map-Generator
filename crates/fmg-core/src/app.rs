@@ -179,7 +179,12 @@ impl App {
 
         let started_pack = std::time::Instant::now();
         self.state.pack = crate::modules::regraph::regraph(&self.state.grid);
-        crate::modules::markup_pack::markup_pack(&mut self.state.pack, graph_width, graph_height);
+        crate::modules::markup_pack::markup_pack(
+            &mut self.state.pack,
+            self.generation.edge_policy.wrap_x,
+            graph_width,
+            graph_height,
+        );
         crate::modules::lakes::assign_lake_heights(&mut self.state.pack);
         let working_heights: Vec<f32> = self
             .state

@@ -769,7 +769,7 @@ mod tests {
         );
         // Stamp precipitation onto grid.climate (already done by simulate in prod).
         let mut pack = regraph(&grid);
-        crate::modules::markup_pack::markup_pack(&mut pack, 400, 300);
+        crate::modules::markup_pack::markup_pack(&mut pack, false, 400, 300);
         generate_rivers(&mut pack, &grid, &generation, true);
         pack
     }

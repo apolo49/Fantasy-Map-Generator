@@ -27,7 +27,7 @@ pub const SEA_LEVEL_PACK: u8 = 20;
 /// Fills coastline-distance field, feature ids, harbor/haven columns,
 /// feature outlines, areas, and lake shorelines. Group assignment and
 /// naming happen later in [`specify_groups`].
-pub fn markup_pack(pack: &mut Pack, graph_width: u32, graph_height: u32) {
+pub fn markup_pack(pack: &mut Pack, wrap_x: bool, graph_width: u32, graph_height: u32) {
     let cell_count = pack.cells.len();
     if cell_count == 0 {
         return;
@@ -103,6 +103,8 @@ pub fn markup_pack(pack: &mut Pack, graph_width: u32, graph_height: u32) {
         &pack.cells.neighboring_cells,
         &heights,
         &pack.cells.center_points,
+        wrap_x,
+        graph_width,
         &mut haven_cells,
         &mut water_neighbor_counts,
     );
@@ -124,11 +126,20 @@ fn assign_harbors_and_havens(
     neighboring_cells: &[Vec<u32>],
     heights: &[u8],
     center_points: &[Point],
+    wrap_x: bool,
+    graph_width: u32,
     haven_cells: &mut [u32],
     water_neighbor_counts: &mut [u8],
 ) {
-    let squared_distance =
-        |a: &Point, b: &Point| (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y);
+    let squared_distance = |a: &Point, b: &Point| {
+        let raw_dx = (a.x - b.x).abs();
+        let dx = if wrap_x {
+            raw_dx.min(f64::from(graph_width) - raw_dx)
+        } else {
+            raw_dx
+        };
+        dx * dx + (a.y - b.y) * (a.y - b.y)
+    };
     for cell_id in 0..neighboring_cells.len() {
         if heights[cell_id] < SEA_LEVEL_PACK {
             continue;
@@ -349,7 +360,7 @@ mod tests {
         grid.cells.heights = heights.into_heights();
         markup_grid(&mut grid);
         let mut pack = regraph(&grid);
-        markup_pack(&mut pack, 400, 300);
+        markup_pack(&mut pack, false, 400, 300);
         pack
     }
 

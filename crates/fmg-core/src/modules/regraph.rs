@@ -130,6 +130,8 @@ fn build_pack_voronoi(
         vertices: voronoi.vertices,
         features: crate::modules::features::FeatureCollection::new(),
         rivers: Vec::new(),
+        north_pole_index: grid.north_pole_index.filter(|&i| i < interior_count),
+        south_pole_index: grid.south_pole_index.filter(|&i| i < interior_count),
     }
 }
 

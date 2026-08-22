@@ -310,7 +310,7 @@ mod tests {
             300,
         );
         let mut pack = regraph(&grid);
-        crate::modules::markup_pack::markup_pack(&mut pack, 400, 300);
+        crate::modules::markup_pack::markup_pack(&mut pack, false, 400, 300);
         (pack, grid)
     }
 
