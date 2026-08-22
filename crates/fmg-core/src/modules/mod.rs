@@ -5,6 +5,7 @@
 
 pub mod biomes;
 pub mod cultural;
+pub mod cultures_generator;
 pub mod features;
 pub mod lakes;
 pub mod markup_pack;
