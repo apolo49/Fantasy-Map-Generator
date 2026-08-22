@@ -149,6 +149,11 @@ pub struct River {
     /// Meandered polyline points `(x, y, flux)` used for rendering and
     /// length measurement.
     pub points: Vec<(f64, f64, f32)>,
+    /// Display name from the mouth culture (JS `specify`); empty until then.
+    pub name: String,
+    /// Type noun from the JS `riverTypes` tables (`"River"`, `"Creek"`,
+    /// `"Fork"`, `"Branch"` etc.).
+    pub river_type: String,
 }
 
 impl Pack {

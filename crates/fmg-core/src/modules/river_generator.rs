@@ -569,6 +569,7 @@ fn define_rivers(
             parent_index: parent,
             cells: river_cells.clone(),
             points,
+            ..Default::default()
         });
     }
     rivers.sort_by_key(|r| r.index);

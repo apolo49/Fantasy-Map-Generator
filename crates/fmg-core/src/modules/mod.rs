@@ -13,6 +13,7 @@ pub mod markers_generator;
 pub mod markup_pack;
 pub mod military_generator;
 pub mod names;
+pub mod naming;
 pub mod provinces_generator;
 pub mod regraph;
 pub mod religions_generator;

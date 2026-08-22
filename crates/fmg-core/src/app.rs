@@ -258,6 +258,14 @@ impl App {
 
         crate::modules::burgs_and_states::define_burg_features(&mut self.state.pack, &mut self.rng);
 
+        let mut naming_names = crate::modules::names::NameGenerator::new();
+        crate::modules::naming::specify_rivers(
+            &mut self.state.pack,
+            &mut naming_names,
+            &mut self.rng,
+        );
+        crate::modules::naming::name_lakes(&mut self.state.pack, &mut naming_names, &mut self.rng);
+
         crate::modules::military_generator::generate_military(&mut self.state.pack, &mut self.rng);
         crate::modules::markers_generator::generate_markers(&mut self.state.pack, &mut self.rng);
         crate::modules::zones_generator::generate_zones(&mut self.state.pack, &mut self.rng);
