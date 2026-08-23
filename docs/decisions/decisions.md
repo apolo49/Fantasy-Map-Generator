@@ -62,3 +62,25 @@ statistics run only after `pack.states = states`.
 - Marker crossroads/connectivity approximated via road_flags
 - Regiment quadtree merge deferred to D4
 Each is recorded in deferred-work.md with its target milestone.
+
+## ADR-15 — Submaps are affine crops of generation space
+`generate_submap(rect)` uses translate+scale exactly like JS
+ui/submap-tool.js (`(p-origin)*scale`). Geographic projections exist only in
+the render layer; generation never reprojects.
+
+## ADR-16 — Campaigns are the conflict source of record
+`State.campaigns` holds historical campaigns and ongoing wars
+(`end: None`, shared attacker/defender). Invasion zones anchor on ongoing
+wars; hostile-diplomacy pairs remain only as a fallback when no war runs.
+
+## ADR-17 — Determinism harness gates releases
+tests/determinism.rs hashes 16 canonical sections; reduced-scale pair runs
+in CI-style suites and the full-scale 100k gate must pass before any
+milestone is declared complete (D5 verified at 2.58s release / identical
+digests).
+
+## ADR-18 — Performance targets met without deep optimization
+D4 baseline: 2.58 s full pipeline at 100k cells (release, single thread),
+within the ≤3 s target. The debug-only "18 s depressions" figure did not
+reproduce in release; bucketed-queue rewrite and rayon fan-out are therefore
+deferred until profiling shows a real regression.

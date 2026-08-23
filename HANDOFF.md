@@ -6,9 +6,9 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: Milestone D in progress — D0 (naming/campaigns) + D5h (determinism harness) COMPLETE.
+> **Last updated**: **MILESTONE D COMPLETE** — D0 naming/campaigns, D1 COA, D2 submap, D3 CLI/rosters/naming-fix, D4 baseline, D5 gates.
 >
-> **Branch**: `feature/rust` | **Latest commit**: `bc562b0a` | **Tests**: 154 green
+> **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
 ---
 
@@ -514,3 +514,20 @@ definition (last-wins works but should dedupe) and ChargeData struct
 field line needs the 'static fix applied post-gen (two one-line edits).
 Verify counts vs JS when regenerating: patterns=31, charges.types
 conventional comment says 40, chargeData rows=220.
+---
+
+## Milestone D — COMPLETE
+
+| Step | Content |
+|---|---|
+| D0 | get_adjective rules, faithful religion naming (religion_naming.rs), Campaign/wars model feeding invasion zones, adjective state titles |
+| D5h | determinism harness: 16-section FNV-1a digests; caught seed-discard TODO + HashMap ordering + unguarded burg index |
+| D1 | COA: tools/generate_coa_tables.ps1 -> tables.rs (verbatim heraldry data), generate_coa full decision tree, wiring through states->burgs->provinces kinship chain |
+| D2 | submap.rs: affine crop+zoom, CellIndex spatial index, terrain+climate sampling verbatim, land-preserving smoothing, regenerated hydrology/biomes/routes/zones around ported cultures/states/burgs/provinces/military/markers; App::generate_submap |
+| D3 | map-name base-draw fix, MilitaryUnit roster entity through real passUnitLimits, fmg-app --stats/--json/--cells CLI, FIXED missing state/burg names + capital burg entities |
+| D4 | baseline 2.58s @100k release (target <=3s met single-threaded); deep optimization deferred per ADR-18 |
+| D5 | full-scale determinism gate PASSED (byte-identical 100k output); ADRs 15-18 written |
+
+**Next milestone per roadmap**: Phase 2 geometry crate (fmg-geom) or jump to
+Phase 3 rendering — decision for the user. HANDOFF session-restoration notes
+above still apply.
