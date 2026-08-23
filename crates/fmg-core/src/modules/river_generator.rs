@@ -12,7 +12,7 @@
 //! precipitation adapter reads mean-monthly climate fields instead of
 //! the legacy single-value column.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::graph::Grid;
 use crate::modules::features::FeatureKind;
@@ -264,7 +264,7 @@ fn drain_water(
     pack.cells.river_ids = vec![0; cell_count];
     pack.cells.confluence_fluxes = vec![0.0; cell_count];
 
-    let mut rivers_data: HashMap<u32, Vec<i32>> = HashMap::new();
+    let mut rivers_data: BTreeMap<u32, Vec<i32>> = BTreeMap::new();
     let mut river_parents: HashMap<u32, u32> = HashMap::new();
     let mut next_river_id: u32 = 1;
 
@@ -454,7 +454,7 @@ fn flow_down(
     to_cell: usize,
     from_flux: f32,
     river: u32,
-    rivers_data: &mut HashMap<u32, Vec<i32>>,
+    rivers_data: &mut BTreeMap<u32, Vec<i32>>,
     river_parents: &mut HashMap<u32, u32>,
     _next_river_id: u32,
 ) {
@@ -501,7 +501,7 @@ fn flow_down(
 /// Build river entities from the collected cell chains.
 fn define_rivers(
     pack: &mut Pack,
-    rivers_data: &HashMap<u32, Vec<i32>>,
+    rivers_data: &BTreeMap<u32, Vec<i32>>,
     river_parents: &HashMap<u32, u32>,
 ) -> Vec<River> {
     const FLUX_FACTOR: f64 = 500.0;

@@ -343,10 +343,15 @@ fn generate_wild_provinces(
             let colony = !is_passable_within_state(pack, capital_cell, center);
 
             let burg_id = pack.cells.burg_ids[center];
+            let burg_name = if burg_id != 0 {
+                pack.burgs.get(burg_id as usize).map(|b| b.name.clone())
+            } else {
+                None
+            };
             let name = if colony && rng.random_bool(0.8) {
                 format!("New {}", state.name)
-            } else if burg_id != 0 && rng.random_bool(0.5) {
-                pack.burgs[burg_id as usize].name.clone()
+            } else if let Some(burg_name) = burg_name.filter(|_| rng.random_bool(0.5)) {
+                burg_name
             } else {
                 let short = names.get_base_short(state.culture_id as usize, rng);
                 names.get_state_name(&short, state.culture_id as usize, rng)

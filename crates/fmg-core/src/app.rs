@@ -58,6 +58,23 @@ impl Default for App {
 }
 
 impl App {
+    /// Fix an explicit map seed before [`App::generate`].
+    ///
+    /// An all-zero seed keeps the sentinel meaning "randomize"; pass any
+    /// other value to make runs reproducible (used by tests and tooling).
+    pub fn with_seed(&mut self, seed: [u8; 32]) -> &mut Self {
+        self.set_seed(seed);
+        self
+    }
+
+    /// Override the requested coarse cell count for the next run.
+    ///
+    /// `0` restores the 100k default applied by [`App::generate`].
+    pub fn with_desired_cells(&mut self, desired_cell_count: u32) -> &mut Self {
+        self.state.set_desired_cell_count(desired_cell_count);
+        self
+    }
+
     /// Adopt a precreated seed or roll fresh entropy for one.
     ///
     /// An all-zero `precreated_seed` is the sentinel for "randomize";
@@ -81,14 +98,20 @@ impl App {
         let pipeline_start = Instant::now();
         info!("Map generation started");
 
-        self.set_seed([0; 32]); // TODO(phase-1): accept caller-provided seeds
+        // Respect an explicit `with_seed`; sentinel [0;32] rolls fresh entropy.
+        if self.state.seed == [0; 32] {
+            self.set_seed([0; 32]);
+        }
         let [graph_width, graph_height] = Options::graph_dimensions();
         debug!(
             "Graph canvas: {graph_width}x{graph_height} ({} cells)",
             graph_width * graph_height
         );
 
-        self.state.set_desired_cell_count(100_000);
+        // Honor an explicit override (tests/tooling); default to 100k.
+        if self.state.desired_cell_count() == 0 {
+            self.state.set_desired_cell_count(100_000);
+        }
         info!(
             "Building coarse grid for {} desired cells...",
             self.state.desired_cell_count()

@@ -11,7 +11,7 @@
 //! cell→cell→route link maps) stay out of core; downstream consumers read
 //! `cell_path` and `road_flags` instead.
 
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashSet};
 
 use delaunator::Point as DPoint;
 
@@ -63,9 +63,9 @@ impl PartialOrd for QueueEntry {
 /// * `pack` - Pack with burgs/states populated; gains `routes` and road flags
 /// * `grid` - Grid providing climate data for sea-temperature checks
 pub fn generate_routes(pack: &mut Pack, grid: &Grid) {
-    let mut burgs_by_feature: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut capitals_by_feature: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut ports_by_feature: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut burgs_by_feature: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut capitals_by_feature: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    let mut ports_by_feature: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
 
     for burg in pack.burgs.iter().skip(1) {
         burgs_by_feature

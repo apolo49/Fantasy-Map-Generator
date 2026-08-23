@@ -96,7 +96,11 @@ pub fn name_lakes(pack: &mut Pack, names: &mut NameGenerator, rng: &mut StdRng) 
         if feature.kind != crate::modules::features::FeatureKind::Lake {
             continue;
         }
-        let first_cell = first_cells[feature.index as usize] as usize;
+        let index = feature.index as usize;
+        if index >= first_cells.len() {
+            continue;
+        }
+        let first_cell = first_cells[index] as usize;
         if first_cell >= pack.cells.len() {
             continue;
         }
