@@ -3,7 +3,8 @@
 //! Flags:
 //!   --stats       human-readable map summary after generation
 //!   --json        machine-readable summary (implies --stats)
-//!   --cells <n>   override coarse cell count (default 100k)
+//!   --cells <n>   override coarse cell count
+//!   --seed <hex>  64-char hex seed; omit for fresh entropy
 
 use fmg_core::app::App;
 
@@ -17,6 +18,7 @@ fn main() {
     let mut stats = false;
     let mut json = false;
     let mut cells: Option<u32> = None;
+    let mut seed: Option<[u8; 32]> = None;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
@@ -29,6 +31,16 @@ fn main() {
                 i += 1;
                 cells = args.get(i).and_then(|v| v.parse().ok());
             }
+            "--seed" => {
+                i += 1;
+                match args.get(i).and_then(|v| parse_seed(v)) {
+                    Some(bytes) => seed = Some(bytes),
+                    None => {
+                        eprintln!("--seed expects 64 hex chars");
+                        std::process::exit(2);
+                    }
+                }
+            }
             other => {
                 eprintln!("unknown flag: {other}");
                 std::process::exit(2);
@@ -40,6 +52,9 @@ fn main() {
     let mut app = App::default();
     if let Some(n) = cells {
         app.with_desired_cells(n);
+    }
+    if let Some(bytes) = seed {
+        app.with_seed(bytes);
     }
     app.generate();
 
@@ -106,7 +121,6 @@ pub fn summarize(app: &App) -> String {
 }
 
 fn print_human(json: &str) {
-    // Minimal key extraction for the human table without a JSON dep.
     let value = json.trim_start_matches('{').trim_end_matches('}');
     for pair in value.split("\",\"") {
         let Some((key, val)) = pair.split_once("\":") else {
@@ -130,4 +144,15 @@ fn percent(part: usize, total: usize) -> f64 {
     } else {
         part as f64 * 100.0 / total as f64
     }
+}
+
+fn parse_seed(hex: &str) -> Option<[u8; 32]> {
+    if hex.len() != 64 {
+        return None;
+    }
+    let mut out = [0_u8; 32];
+    for (slot, chunk) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+        *slot = u8::from_str_radix(std::str::from_utf8(chunk).ok()?, 16).ok()?;
+    }
+    Some(out)
 }

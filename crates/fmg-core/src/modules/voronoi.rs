@@ -1,18 +1,31 @@
+//! Voronoi construction over a Delaunay triangulation.
+//!
+//! Build order mirrors the JS original bit-for-bit where it matters:
+//!
+//! 1. **Cell fans** (sequential): for every interior point, walk the
+//!    halfedge fan starting at its lowest unbuilt incoming halfedge; retry
+//!    while the neighbor list comes back empty (hull truncation), exactly
+//!    like the JS loop's `neighboring_cells[p].is_empty()` guard.
+//! 2. **Triangle vertices** (rayon-parallel): circumcenters and triangle
+//!    adjacency/members are pure functions of `t`, so each worker writes
+//!    only its own slots with no locking.
+//!
+//! Fidelity note: hull cells can end up with truncated fans — identical to
+//! the JavaScript original, which downstream passes tolerate.
+
 use delaunator::{Point, Triangulation};
 use log::{debug, info};
+use rayon::prelude::*;
 
 use crate::cell::{GridCells, Vertices};
+
+/// Degree hint for Voronoi fans (~6 on average, hull cells fewer).
+const FAN_CAPACITY: usize = 8;
 
 /// Voronoi diagram derived from a Delaunay triangulation.
 ///
 /// Owns the built cell and vertex tables; the input triangulation and
 /// point set are consumed during construction and not retained.
-///
-/// Fidelity note: neighbor lists are captured from the first halfedge
-/// walk seen per cell. Cells whose point lies on or near the convex
-/// hull can end up with a truncated fan (fewer neighbors than geometry
-/// implies) — identical to the JavaScript original, which downstream
-/// passes tolerate.
 #[derive(Debug)]
 pub struct Voronoi {
     pub cells: GridCells,
@@ -29,115 +42,134 @@ impl Voronoi {
     ///   points, in that order
     /// * `interior_cell_count` - Number of leading points that are real
     ///   cells; trailing boundary points participate in the triangulation
-    ///   (clipping edge cells) but never appear as neighbors or rows of
-    ///   the cell tables
+    ///   but never appear as neighbors or rows of the cell tables
     pub fn new(delaunay: Triangulation, points: Vec<Point>, interior_cell_count: usize) -> Voronoi {
         let points_n = interior_cell_count;
-        let mut cells = GridCells {
-            neighboring_cells: vec![Vec::new(); points_n],
-            corner_vertices: vec![Vec::new(); points_n],
-            border_flags: vec![false; points_n],
+        let total_halfedges = delaunay.triangles.len();
+        let triangle_count = total_halfedges / 3;
+        info!(
+            "Voronoi: processing {total_halfedges} halfedges for {points_n} interior cells \
+             ({triangle_count} triangles)"
+        );
+        let construction_start = std::time::Instant::now();
+
+        // -- Pass 1: cell fans (sequential, exact JS retry semantics) -----
+        // JS walks the first halfedge seen per point and RETRIES while the
+        // neighbor list comes back empty (hull truncation).
+        let mut corner_vertices: Vec<Vec<u32>> = vec![Vec::new(); points_n];
+        let mut neighboring_cells: Vec<Vec<u32>> = vec![Vec::new(); points_n];
+        let mut border_flags: Vec<bool> = vec![false; points_n];
+
+        let mut fan_edges: Vec<usize> = Vec::with_capacity(FAN_CAPACITY);
+        let mut built_any = vec![false; points_n];
+        for e in 0..total_halfedges {
+            let p = delaunay.triangles[Self::next_halfedge(e)];
+            if p >= points_n || built_any[p] {
+                continue;
+            }
+
+            Self::edges_around_point(&delaunay, e, &mut fan_edges);
+
+            let mut neighbors = Vec::with_capacity(fan_edges.len());
+            for &edge in &fan_edges {
+                let cell = delaunay.triangles[edge] as u32;
+                if (cell as usize) < points_n {
+                    neighbors.push(cell);
+                }
+            }
+            if neighbors.is_empty() {
+                continue; // keep scanning later halfedges (JS is_empty guard)
+            }
+
+            corner_vertices[p] = fan_edges
+                .iter()
+                .map(|&e| Self::triangle_of_edge(e) as u32)
+                .collect();
+            neighboring_cells[p] = neighbors;
+            border_flags[p] = fan_edges.len() > neighboring_cells[p].len();
+            built_any[p] = true;
+        }
+
+        let populated = neighboring_cells.iter().filter(|n| !n.is_empty()).count();
+
+        // -- Pass 2: triangle vertices (rayon, pure per triangle) --------
+        let coordinates: Vec<Point> = (0..triangle_count)
+            .into_par_iter()
+            .map(|t| Self::triangle_center(&delaunay, &points, t))
+            .collect();
+        let member_cells: Vec<Vec<u32>> = (0..triangle_count)
+            .into_par_iter()
+            .map(|t| {
+                let mut out = Vec::with_capacity(3);
+                for edge in Self::edges_of_triangle(t) {
+                    out.push(delaunay.triangles[edge] as u32);
+                }
+                out
+            })
+            .collect();
+        let neighboring_vertices: Vec<Vec<u32>> = (0..triangle_count)
+            .into_par_iter()
+            .map(|t| {
+                let mut out = Vec::with_capacity(3);
+                for edge in Self::edges_of_triangle(t) {
+                    let opposite = delaunay.halfedges[edge];
+                    if opposite != usize::MAX {
+                        out.push(Self::triangle_of_edge(opposite) as u32);
+                    }
+                }
+                out
+            })
+            .collect();
+
+        let cells = GridCells {
+            neighboring_cells,
+            corner_vertices,
+            border_flags,
             ..GridCells::default()
         };
-        let mut vertices = Vertices {
-            coordinates: vec![Point { x: 0., y: 0. }; delaunay.triangles.len() / 3],
-            member_cells: vec![Vec::new(); delaunay.triangles.len() / 3],
-            neighboring_vertices: vec![Vec::new(); delaunay.triangles.len() / 3],
+        let vertices = Vertices {
+            coordinates,
+            member_cells,
+            neighboring_vertices,
         };
-
-        let total_halfedges = delaunay.triangles.len();
-        info!("Voronoi: processing {total_halfedges} halfedges for {points_n} interior cells");
-        let construction_start = std::time::Instant::now();
-        let progress_stride = (total_halfedges / 10).max(1);
-        for e in 0..total_halfedges {
-            if e % progress_stride == 0 {
-                debug!(
-                    "Voronoi progress: {}/{} halfedges ({:.2?} elapsed)",
-                    e,
-                    total_halfedges,
-                    construction_start.elapsed()
-                );
-            }
-            let p = delaunay.triangles[Self::next_halfedge(e)];
-
-            if p < points_n && cells.neighboring_cells[p].is_empty() {
-                let edges = Self::edges_around_point(&delaunay, e);
-                cells.corner_vertices[p] = edges
-                    .iter()
-                    .map(|&e| Self::triangle_of_edge(e) as u32)
-                    .collect();
-                cells.neighboring_cells[p] = edges
-                    .iter()
-                    .map(|&e| delaunay.triangles[e] as u32)
-                    .filter(|&c| c < points_n as u32)
-                    .collect();
-                cells.border_flags[p] = edges.len() > cells.neighboring_cells[p].len();
-            }
-
-            let t = Self::triangle_of_edge(e);
-            if vertices.coordinates[t] == (Point { x: 0., y: 0. }) {
-                vertices.coordinates[t] = Self::triangle_center(&delaunay, &points, t);
-                vertices.neighboring_vertices[t] =
-                    Self::triangles_adjacent_to_triangle(&delaunay, t)
-                        .into_iter()
-                        .map(|x| x as u32)
-                        .collect();
-                vertices.member_cells[t] = Self::points_of_triangle(&delaunay, t)
-                    .into_iter()
-                    .map(|x| x as u32)
-                    .collect();
-            }
-        }
 
         debug!(
             "Voronoi: {} vertices, {} cells populated in {:.2?}",
             vertices.coordinates.len(),
-            cells
-                .neighboring_cells
-                .iter()
-                .filter(|n| !n.is_empty())
-                .count(),
+            populated,
             construction_start.elapsed()
         );
 
         Self { cells, vertices }
     }
 
-    fn points_of_triangle(delaunay: &Triangulation, t: usize) -> Vec<usize> {
-        Self::edges_of_triangle(t)
-            .iter()
-            .map(|&edge| delaunay.triangles[edge])
-            .collect()
+    fn edges_of_triangle(t: usize) -> [usize; 3] {
+        [3 * t, 3 * t + 1, 3 * t + 2]
     }
 
-    fn triangles_adjacent_to_triangle(delaunay: &Triangulation, t: usize) -> Vec<usize> {
-        let mut triangles = Vec::new();
-        for edge in Self::edges_of_triangle(t) {
-            let opposite = delaunay.halfedges[edge];
-            if opposite != usize::MAX {
-                triangles.push(Self::triangle_of_edge(opposite));
-            }
-        }
-        triangles
+    #[inline]
+    fn triangle_of_edge(e: usize) -> usize {
+        e / 3
     }
 
-    /// Collect the halfedges ringing one point's Voronoi fan.
+    #[inline]
+    fn next_halfedge(e: usize) -> usize {
+        if e % 3 == 2 { e - 2 } else { e + 1 }
+    }
+
+    /// Collect the halfedges ringing one point's Voronoi fan into
+    /// `result` (cleared first), preserving the JS walk order.
     ///
-    /// The walk normally terminates at either a hull halfedge (no twin)
-    /// or by revisiting its start. Degenerate triangulations — duplicate
-    /// jittered seeds clamped to identical coordinates — can produce
-    /// cycles that satisfy neither condition, so a generous iteration
-    /// cap guards against hanging; tripping it logs a warning.
-    fn edges_around_point(delaunay: &Triangulation, start: usize) -> Vec<usize> {
+    /// Terminates at a hull halfedge (no twin) or on returning to start;
+    /// degenerate triangulations get a generous iteration cap.
+    fn edges_around_point(delaunay: &Triangulation, start: usize, result: &mut Vec<usize>) {
         const MAX_FAN_EDGES: usize = 4096;
 
-        let mut result = Vec::new();
+        result.clear();
         let mut incoming = start;
         loop {
             result.push(incoming);
             let outgoing = Self::next_halfedge(incoming);
-            // Hull halfedges carry no opposite, ending the walk; otherwise
-            // we always return to the starting edge.
             let next_incoming = delaunay.halfedges[outgoing];
             if next_incoming == usize::MAX || next_incoming == start {
                 break;
@@ -151,34 +183,19 @@ impl Voronoi {
                 break;
             }
         }
-        result
     }
 
+    #[inline]
     fn triangle_center(delaunay: &Triangulation, points: &[Point], t: usize) -> Point {
-        let verts: Vec<Point> = Self::points_of_triangle(delaunay, t)
-            .iter()
-            .map(|&p| points[p].clone())
-            .collect();
-        Self::circumcenter(verts[0].clone(), verts[1].clone(), verts[2].clone())
+        let [e0, e1, e2] = Self::edges_of_triangle(t);
+        let a = &points[delaunay.triangles[e0]];
+        let b = &points[delaunay.triangles[e1]];
+        let c = &points[delaunay.triangles[e2]];
+        Self::circumcenter(a.x, a.y, b.x, b.y, c.x, c.y)
     }
 
-    fn edges_of_triangle(t: usize) -> [usize; 3] {
-        [3 * t, 3 * t + 1, 3 * t + 2]
-    }
-
-    fn triangle_of_edge(e: usize) -> usize {
-        e / 3
-    }
-
-    fn next_halfedge(e: usize) -> usize {
-        if e % 3 == 2 { e - 2 } else { e + 1 }
-    }
-
-    fn circumcenter(a: Point, b: Point, c: Point) -> Point {
-        let (ax, ay) = (a.x, a.y);
-        let (bx, by) = (b.x, b.y);
-        let (cx, cy) = (c.x, c.y);
-
+    #[inline]
+    fn circumcenter(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64) -> Point {
         let ad = ax * ax + ay * ay;
         let bd = bx * bx + by * by;
         let cd = cx * cx + cy * cy;

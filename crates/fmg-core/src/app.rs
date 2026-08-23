@@ -158,7 +158,7 @@ impl App {
 
         // Honor an explicit override (tests/tooling); default to 100k.
         if self.state.desired_cell_count() == 0 {
-            self.state.set_desired_cell_count(100_000); //100_000);
+            self.state.set_desired_cell_count(1_000_000); //100_000);
         }
         info!(
             "Building coarse grid for {} desired cells...",
@@ -387,9 +387,11 @@ impl AppState {
 
     /// Set the requested coarse cell count.
     pub fn set_desired_cell_count(&mut self, desired_cell_count: u32) {
-        if desired_cell_count > 500_000 {
-            info!("Requested cell count {desired_cell_count} exceeds 500,000; capping to 500,000");
-            self.desired_cell_count = 500_000;
+        if desired_cell_count > 1_000_000 {
+            info!(
+                "Requested cell count {desired_cell_count} exceeds 1,000,000; capping to 1,000,000"
+            );
+            self.desired_cell_count = 1_000_000;
             return;
         }
         self.desired_cell_count = desired_cell_count;
