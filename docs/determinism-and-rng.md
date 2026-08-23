@@ -54,6 +54,7 @@ serialization checks for cultural collections.
 | C4-prep (`61db583f`) | forms/burg-features split out of `generate_burgs_and_states`; JS-exact specify_burgs |
 | C7/C8/C9 additions | new stages appended after existing ones |
 | D0.2 (`c4b99381`) | religion naming replaced simplified roll with full method dispatch |
-| D0.3 (`0d21b01e`) | campaigns/wars stage inserted after statistics |
+'| D0.3 (`0d21b01e`) | campaigns/wars stage inserted after statistics |
+| Heightmap fix (`71e9a829`) | JS-deviation bug fix (inverted Range/Trough BFS expansion); approved output shift — per-seed determinism re-verified byte-identical at 100k |
 
 Downstream-count changes after these commits are expected, not bugs.

@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: **MILESTONE D COMPLETE** — D0 naming/campaigns, D1 COA, D2 submap, D3 CLI/rosters/naming-fix, D4 baseline, D5 gates.
+> **Last updated**: **MILESTONE D COMPLETE** + heightmap bugfix/perf pass (71e9a829). Next: Phase 2 fmg-geom or Phase 3 rendering.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -531,3 +531,24 @@ conventional comment says 40, chargeData rows=220.
 **Next milestone per roadmap**: Phase 2 geometry crate (fmg-geom) or jump to
 Phase 3 rendering — decision for the user. HANDOFF session-restoration notes
 above still apply.
+---
+
+## Post-D Heightmap Fix (commit `71e9a829`)
+
+Two JS-deviation bugs in the Range/Trough strokes were found and fixed:
+the BFS frontier expansion tested `used != 0` (pushing VISITED cells)
+instead of JS's `if (!used[i]) push`. Ridges never spread outward while
+the queue ballooned with duplicates, and the prominence pass walked the
+duplicated ridge. Also: pit FIFO used Vec::remove(0) (O(n^2)), and every
+stroke allocated a fresh ~100KB used buffer plus queue vectors.
+
+TemplateContext now owns reused used_scratch/queue_scratch buffers;
+get_range fills a caller-owned Vec. Results @100k cells:
+debug heightmap 906ms -> 425ms; release 98ms -> 57ms; lib test suite
+8.0s -> 2.7s. Land fractions plausible 40-48%; full-scale determinism
+gate re-verified byte-identical after the fix.
+
+**Known output shift**: because the fix changes which cells ridges raise,
+heightmaps (and everything downstream: river counts ~27k -> ~1.1k debug,
+land fraction 52% -> ~41-48%) differ from pre-fix runs. This is the
+bug-fix divergence the user approved; determinism per seed still holds.
