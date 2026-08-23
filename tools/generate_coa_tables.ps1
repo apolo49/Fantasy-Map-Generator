@@ -184,25 +184,43 @@ function Emit-GroupsFromMixed([string]$rustName, [string]$jsName, [string[]]$ski
 
 function Get-SubTable([string]$parentJsName, [string]$key) {
     $parent = Get-TableBody $js $parentJsName
-    foreach ($part in (Split-TopLevel $parent)) {
-        $t = $part.Trim()
-        $idx = $t.IndexOf('//'); if ($idx -ge 0) { $t = $t.Substring(0, $idx).Trim() }
-        if ($t.Length -eq 0) { continue }
-        $c = $t.IndexOf(':')
-        if ($c -lt 0) { continue }
-        if ($t.Substring(0, $c).Trim().Trim('"') -ne $key) { continue }
-        return $t.Substring($c + 1).Trim().Trim('{', '}', ',', ' ', "`r", "`n")
+    # locate the key as a whole word followed by ':'
+    $m = [regex]::Match($parent, '(?m)^\s*(?:"' + $key + '"|' + $key + ')\s*:\s*')
+    if (-not $m.Success) { throw "subtable '$key' not found in $parentJsName" }
+    $i = $m.Index + $m.Length
+    while ($i -lt $parent.Length -and [char]::IsWhiteSpace($parent[$i])) { $i++ }
+    if ($parent[$i] -eq '{') {
+        # brace-match the nested object
+        $depth = 1; $j = $i + 1
+        while ($depth -gt 0) {
+            $ch = $parent[$j]
+            if ($ch -eq '{') { $depth++ } elseif ($ch -eq '}') { $depth-- }
+            $j++
+        }
+        return $parent.Substring($i + 1, $j - $i - 2)
     }
-    throw "subtable '$key' not found in $parentJsName"
+    # scalar: up to end of line
+    $nl = $parent.IndexOf("`n", $i)
+    if ($nl -lt 0) { $nl = $parent.Length }
+    return $parent.Substring($i, $nl - $i).Trim().TrimEnd(',')
 }
 
 # ---------------------------------------------------------------- emissions
+function Emit-ChargesPart([string]$key, [string]$rustName, [string]$doc) {
+    $pairs = Pairs-Flat $sub "charges/$key"
+    return "// $doc`npub const ${rustName}: &[(&str, u32)] = &[`n" + ($pairs -join "`n") + "`n];`n"
+}
+
+$r12 = Emit-GroupsFromMixed "CHARGE_GROUPS" "charges" @("types", "single", "semy") "Weighted specific charges per group (JS charges.<group>)."
+
 $r1 = Emit-Flat "LINES" "lines" "Division/ordinary line patterns (JS lines)."
 [void]$sb.Append($r1)
 $r2 = Emit-FlatSub "ORDINARIES_LINED" "ordinaries" "lined" "Ordinaries drawn with line patterns."
 [void]$sb.Append($r2)
 $r3 = Emit-FlatSub "ORDINARIES_STRAIGHT" "ordinaries" "straight" "Ordinaries without line decoration."
 [void]$sb.Append($r3)
+$r3b = Emit-FlatSub "DIVISION_VARIANTS" "divisions" "variants" "Division variant pool (JS divisions.variants)."
+[void]$sb.Append($r3b)
 $r4 = Emit-Nested "TINCTURES" "tinctures" "Tincture category weights per element (JS tinctures)."
 [void]$sb.Append($r4)
 $r5 = Emit-Nested "TYPE_MAPPING" "typeMapping" "Burg-type to weighted charge pools (JS typeMapping)."
@@ -219,13 +237,14 @@ $r7d = Emit-GroupsFromMixed "DIVISION_LINES" "divisions" @("variants") "Per-divi
 [void]$sb.Append($r7d)
 $r8 = Emit-Nested "SHIELDS" "shields" "Shield shape pools (JS shields)."
 [void]$sb.Append($r8)
+$r9 = Emit-ChargesPart "types" "CHARGES_TYPES" "Charge group selection pool (JS charges.types)."
+[void]$sb.Append($r9)
+$r10 = Emit-ChargesPart "single" "CHARGES_SINGLE" "Single-charge group pool (JS charges.single)."
+[void]$sb.Append($r10)
+$r11 = Emit-ChargesPart "semy" "CHARGES_SEMY" "Semy group pool (JS charges.semy)."
+[void]$sb.Append($r11)
 $r12 = Emit-GroupsFromMixed "CHARGE_GROUPS" "charges" @("types", "single", "semy") "Weighted specific charges per group (JS charges.<group>)."
 [void]$sb.Append($r12)
-
-function Emit-ChargesPart([string]$key, [string]$rustName, [string]$doc) {
-    $pairs = Pairs-Flat (Get-SubTable "charges" $key) "charges/$key"
-    return "// $doc`npub const ${rustName}: &[(&str, u32)] = &[`n" + ($pairs -join "`n") + "`n];`n"
-}
 
 $cdBody = Get-TableBody $js "chargeData"
 $rows = @()
