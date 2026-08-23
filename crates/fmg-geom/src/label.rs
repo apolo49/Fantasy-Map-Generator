@@ -64,15 +64,42 @@ fn inside_ring(px: f64, py: f64, ring: &[Point]) -> bool {
 /// The point and its distance to the nearest edge.
 #[must_use]
 pub fn pole_of_inaccessibility(ring: &[Point], precision: f64) -> (Point, f64) {
-    assert!(ring.len() >= 3, "pole needs a real polygon");
+    pole_of_inaccessibility_multi(&[ring.to_vec()], precision)
+}
+
+/// Same algorithm over an outer ring plus optional interior holes
+/// (JS `polylabel([outer, hole...], precision)`).
+///
+/// The candidate point must lie inside the outer ring and outside every
+/// hole; edge distances consider all rings.
+#[must_use]
+pub fn pole_of_inaccessibility_multi(rings: &[Vec<Point>], precision: f64) -> (Point, f64) {
+    let outer = match rings.first() {
+        Some(r) if r.len() >= 3 => r,
+        _ => panic!("pole needs a real polygon"),
+    };
     assert!(precision > 0.0, "precision must be positive");
+    let holes: Vec<&[Point]> = rings.iter().skip(1).map(|r| r.as_slice()).collect();
+    let inside = |x: f64, y: f64| -> bool {
+        inside_ring(x, y, outer) && !holes.iter().any(|h| inside_ring(x, y, h))
+    };
+    let dist_sq_all = |x: f64, y: f64| -> f64 {
+        let mut best = point_to_polygon_distance_sq(x, y, outer);
+        for hole in &holes {
+            let d = point_to_polygon_distance_sq(x, y, hole);
+            if d < best {
+                best = d;
+            }
+        }
+        best
+    };
 
     // Bounds.
     let mut min_x = f64::INFINITY;
     let mut min_y = f64::INFINITY;
     let mut max_x = f64::NEG_INFINITY;
     let mut max_y = f64::NEG_INFINITY;
-    for p in ring {
+    for p in outer {
         min_x = min_x.min(p.x);
         min_y = min_y.min(p.y);
         max_x = max_x.max(p.x);
@@ -104,8 +131,8 @@ pub fn pole_of_inaccessibility(ring: &[Point], precision: f64) -> (Point, f64) {
         while y < max_y {
             let cx = x + cell_size / 2.0;
             let cy = y + cell_size / 2.0;
-            if inside_ring(cx, cy, ring) {
-                let d = point_to_polygon_distance_sq(cx, cy, ring);
+            if inside(cx, cy) {
+                let d = dist_sq_all(cx, cy);
                 cell_queue.push(Cell {
                     x: cx,
                     y: cy,
@@ -136,10 +163,10 @@ pub fn pole_of_inaccessibility(ring: &[Point], precision: f64) -> (Point, f64) {
             if cx < min_x || cx > max_x || cy < min_y || cy > max_y {
                 continue;
             }
-            if !inside_ring(cx, cy, ring) {
+            if !inside(cx, cy) {
                 continue;
             }
-            let d = point_to_polygon_distance_sq(cx, cy, ring);
+            let d = dist_sq_all(cx, cy);
             if d > best_cell.dist_sq {
                 best_cell = Cell {
                     x: cx,
@@ -213,5 +240,28 @@ mod tests {
             pole.x,
             pole.y
         );
+    }
+
+    #[test]
+    fn hole_pushes_pole_away() {
+        // 12x10 rect with a 6x6 hole punched in the middle-left.
+        let outer = vec![
+            point(0.0, 0.0),
+            point(12.0, 0.0),
+            point(12.0, 10.0),
+            point(0.0, 10.0),
+        ];
+        let hole = vec![
+            point(1.0, 2.0),
+            point(7.0, 2.0),
+            point(7.0, 8.0),
+            point(1.0, 8.0),
+        ];
+        let (pole, distance) = pole_of_inaccessibility_multi(&[outer, hole], 0.1);
+
+        // Pole must land in the right-hand band (x > hole edge 7).
+        assert!(pole.x >= 7.0, "pole x was {}", pole.x);
+        // And respect a sane quality band for the remaining space.
+        assert!(distance >= 1.5, "distance was {distance}");
     }
 }
