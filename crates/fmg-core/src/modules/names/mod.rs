@@ -213,9 +213,9 @@ impl NameGenerator {
         let base_index = if chance(0.7, rng) {
             2
         } else if chance(0.5, rng) {
-            rng.random_range(0..=6)
+            rng.random_range(0..6) // JS rand(0,6) excludes 6
         } else {
-            rng.random_range(0..=31)
+            rng.random_range(0..31) // JS rand(0,31) excludes 31
         };
         let base = self.base(base_index);
         let min_length = base.min_length.saturating_sub(1);

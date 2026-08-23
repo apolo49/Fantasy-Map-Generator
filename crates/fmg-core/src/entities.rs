@@ -175,7 +175,28 @@ impl CultureType {
     }
 }
 
-/// Bilateral relation between two states./// Bilateral relation between two states.
+/// One custom military unit definition (JS unit objects in `options.military`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MilitaryUnit {
+    /// Display name, e.g. `"Levy"`.
+    pub name: String,
+    /// Class key: melee/ranged/mounted/machinery/naval/armored/aviation/magical.
+    pub class: String,
+    /// Share of rural population recruited per cell.
+    pub rural_share: f64,
+    /// Restricted biomes; empty = any.
+    pub biomes: Vec<u8>,
+    /// Restricted state ids; empty = any.
+    pub states: Vec<i32>,
+    /// Restricted culture ids; empty = any.
+    pub cultures: Vec<u32>,
+    /// Restricted religion ids; empty = any.
+    pub religions: Vec<u32>,
+    /// Whether regiments of this unit never merge with others.
+    pub separate: bool,
+}
+
+/// Bilateral relation between two states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DiplomacyRelation {
     #[default]

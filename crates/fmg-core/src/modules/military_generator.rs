@@ -28,6 +28,43 @@ const UNITS: &[(&str, &str, f64)] = &[
     ("Artillery", "machinery", 0.005),
 ];
 
+/// Build the default roster as full unit definitions.
+#[must_use]
+pub fn default_roster() -> Vec<crate::entities::MilitaryUnit> {
+    UNITS
+        .iter()
+        .map(|(name, class, share)| crate::entities::MilitaryUnit {
+            name: (*name).to_string(),
+            class: (*class).to_string(),
+            rural_share: *share,
+            ..Default::default()
+        })
+        .collect()
+}
+
+/// Real `passUnitLimits` gate (JS): empty restriction lists allow all.
+fn pass_unit_limits(
+    unit: &crate::entities::MilitaryUnit,
+    biome: u8,
+    state: i32,
+    culture: u32,
+    religion: u32,
+) -> bool {
+    if !unit.biomes.is_empty() && !unit.biomes.contains(&biome) {
+        return false;
+    }
+    if !unit.states.is_empty() && !unit.states.contains(&state) {
+        return false;
+    }
+    if !unit.cultures.is_empty() && !unit.cultures.contains(&culture) {
+        return false;
+    }
+    if !unit.religions.is_empty() && !unit.religions.contains(&religion) {
+        return false;
+    }
+    true
+}
+
 /// State-class modifier per unit class (JS `stateModifier`).
 fn state_modifier(class: &str, culture_type: crate::entities::CultureType) -> f64 {
     use crate::entities::CultureType as CT;
@@ -112,7 +149,11 @@ fn cell_modifier(terrain: &str, class: &str) -> f64 {
 /// * `pack` - Populated pack (states need statistics and diplomacy)
 /// * `rng` - Deterministic RNG
 #[allow(clippy::too_many_lines)]
-pub fn generate_military(pack: &mut Pack, rng: &mut StdRng) {
+pub fn generate_military(
+    pack: &mut Pack,
+    roster: &[crate::entities::MilitaryUnit],
+    rng: &mut StdRng,
+) {
     // -- Alert rate per state --
     let valid: Vec<usize> = (1..pack.states.len())
         .filter(|&i| pack.states[i].area > 0.0)
@@ -198,11 +239,14 @@ pub fn generate_military(pack: &mut Pack, rng: &mut StdRng) {
             }
             let terrain = terrain_of(pack, cell);
 
-            for (name, class, share) in UNITS {
-                let Some(modified_share) = apply_limits(*share, biome, si_i32, culture) else {
+            for unit in roster {
+                if !pass_unit_limits(unit, biome, si_i32, culture, religion) {
                     continue;
-                };
-                if *class == "naval" && pack.cells.haven_cells[cell] == 0 {
+                }
+                let name: &str = &unit.name;
+                let class: &str = &unit.class;
+                let modified_share = unit.rural_share;
+                if class == "naval" && pack.cells.haven_cells[cell] == 0 {
                     continue;
                 }
                 let cell_mod = cell_modifier(terrain, class);
@@ -243,12 +287,6 @@ fn attack_factor(name: &str, rng: &mut StdRng) -> f64 {
         _ => 1.5,
     };
     base * (0.95 + rng.random::<f64>() * 0.1)
-}
-
-/// `passUnitLimits` gate: default roster has no biome/state restrictions, so
-/// only the share threshold applies; kept as a function to preserve shape.
-const fn apply_limits(share: f64, _biome: u8, _state: i32, _culture: u32) -> Option<f64> {
-    if share <= 0.0 { None } else { Some(share) }
 }
 
 #[cfg(test)]

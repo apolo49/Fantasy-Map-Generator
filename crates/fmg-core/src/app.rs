@@ -25,6 +25,8 @@ pub struct App {
     pub options: Options,
     /// Generation knobs mirroring the JS dialog defaults.
     pub generation: GenerationOptions,
+    /// Shared name generator for cultural stages.
+    pub cultural_names: crate::modules::names::NameGenerator,
     /// Deterministic entropy source for the whole pipeline.
     rng: StdRng,
 }
@@ -50,6 +52,7 @@ impl Default for App {
             state: AppState::default(),
             options: Options::default(),
             generation: GenerationOptions::default(),
+            cultural_names: crate::modules::names::NameGenerator::new(),
             // All-zero seed keeps the default app deterministic until
             // an explicit randomization is requested.
             rng: StdRng::from_seed([0; 32]),
@@ -65,6 +68,7 @@ impl App {
             state: self.state.clone(),
             options: self.options.clone(),
             generation: self.generation.clone(),
+            cultural_names: crate::modules::names::NameGenerator::new(),
             rng: StdRng::from_seed(self.state.seed),
         }
     }
@@ -301,6 +305,7 @@ impl App {
             &self.generation,
             &mut self.rng,
             self.options.calendar_year,
+            &mut self.cultural_names,
         );
 
         crate::modules::routes_generator::generate_routes(&mut self.state.pack, &self.state.grid);
@@ -334,7 +339,16 @@ impl App {
         );
         crate::modules::naming::name_lakes(&mut self.state.pack, &mut naming_names, &mut self.rng);
 
-        crate::modules::military_generator::generate_military(&mut self.state.pack, &mut self.rng);
+        let roster = if self.options.military_unit_types.is_empty() {
+            crate::modules::military_generator::default_roster()
+        } else {
+            self.options.military_unit_types.clone()
+        };
+        crate::modules::military_generator::generate_military(
+            &mut self.state.pack,
+            &roster,
+            &mut self.rng,
+        );
         crate::modules::markers_generator::generate_markers(&mut self.state.pack, &mut self.rng);
         crate::modules::zones_generator::generate_zones(&mut self.state.pack, &mut self.rng);
 

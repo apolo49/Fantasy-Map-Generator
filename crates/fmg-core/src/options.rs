@@ -11,7 +11,8 @@ pub struct Options {
     /// Abbreviated era label, e.g. `"IA"`.
     pub era_short: String,
     /// Unit type names enabled for military generation.
-    pub military_unit_types: Vec<String>,
+    /// Custom military roster (JS `options.military`); empty = default roster.
+    pub military_unit_types: Vec<crate::entities::MilitaryUnit>,
     /// Whether pinned notes render on the map.
     pub pin_notes: bool,
     /// Whether burg previews show before placement completes.

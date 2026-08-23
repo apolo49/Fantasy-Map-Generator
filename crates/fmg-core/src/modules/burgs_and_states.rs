@@ -30,8 +30,12 @@ pub fn generate_burgs_and_states(
     options: &GenerationOptions,
     rng: &mut StdRng,
     current_year: u32,
+    names: &mut crate::modules::names::NameGenerator,
 ) {
     let cell_count = pack.cells.len();
+    if pack.burgs.is_empty() {
+        pack.burgs.push(Burg::default()); // index 0 sentinel
+    }
 
     // -- 1. Place capitals --
     let capital_cells = place_capitals(pack, options, rng);
@@ -56,12 +60,38 @@ pub fn generate_burgs_and_states(
         pack.cells.state_ids[capital_cell] = state_index as i16;
         pack.cells.burg_ids[capital_cell] = state_ordinal as u32 + 1;
 
+        // Names (JS createStates): burg takes the culture short; the state
+        // name builds on it (or directly on the burg for every fifth state).
+        let culture_short = names.get_base_short(culture_id as usize, rng);
+        let burg_name = culture_short.clone();
+        let basename = if burg_name.chars().count() < 9 && chance(0.2, rng) {
+            burg_name.clone()
+        } else {
+            culture_short
+        };
+        let state_name = names.get_state_name(&basename, culture_id as usize, rng);
+
         // Fresh state arms from the founding culture's type (JS createStates).
         let state_coa =
             crate::modules::coa::generate_coa(None, 0.0, 0.0, state_type.as_str(), None, rng);
 
+        // Capital burg entity (JS createStates pushes one per state).
+        let burg_index = state_ordinal as u32 + 1;
+        pack.cells.burg_ids[capital_cell] = burg_index;
+        pack.burgs.push(Burg {
+            index: burg_index,
+            cell: capital_cell as u32,
+            name: burg_name,
+            culture_id,
+            state_id: state_index as i32,
+            feature_id: pack.cells.feature_ids[capital_cell],
+            is_capital: true,
+            ..Default::default()
+        });
+
         states.push(State {
             index: state_index,
+            name: state_name,
             culture_id,
             expansionism,
             capital_burg: state_ordinal as u32 + 1,
@@ -73,7 +103,7 @@ pub fn generate_burgs_and_states(
     }
 
     // -- 3. Place towns --
-    place_towns(pack, grid, options, rng);
+    place_towns(pack, grid, options, rng, names);
 
     // -- 4. Expand states via Dijkstra-like BFS --
     expand_states(pack, &capital_cells, &states);
@@ -196,7 +226,13 @@ fn map_span(pack: &Pack) -> f64 {
 }
 
 /// Place secondary settlements (towns) at remaining suitable cells.
-fn place_towns(pack: &mut Pack, _grid: &Grid, options: &GenerationOptions, rng: &mut StdRng) {
+fn place_towns(
+    pack: &mut Pack,
+    _grid: &Grid,
+    options: &GenerationOptions,
+    rng: &mut StdRng,
+    names: &mut crate::modules::names::NameGenerator,
+) {
     let cell_count = pack.cells.len();
     if cell_count == 0 {
         return;
@@ -252,10 +288,12 @@ fn place_towns(pack: &mut Pack, _grid: &Grid, options: &GenerationOptions, rng: 
 
             let culture_id = pack.cells.culture_ids[cell];
             let burg_index = pack.burgs.len() as u32;
+            let town_name = names.get_base_short(culture_id as usize, rng);
 
             pack.burgs.push(Burg {
                 index: burg_index,
                 cell: cell as u32,
+                name: town_name,
                 culture_id,
                 feature_id: pack.cells.feature_ids[cell],
                 ..Default::default()
