@@ -31,6 +31,11 @@ crates/
         routes_generator.rs voronoi.rs zones_generator.rs names/ (Markov chains)
       utils/            array_utils common_utils number_utils probability_utils
                         string_utils unit_utils
+  fmg-geom/             drawing-prep geometry (Phase 2): clip (S-H rect +
+                        polyline Cohen-Sutherland), area (shoelace),
+                        simplify (Douglas-Peucker), label (polylabel w/
+                        holes), contour (marching squares). Pure math on
+                        delaunator::Point - no simulation, no IO.
   fmg-app/              thin main(): constructs App and calls generate()
 tools/
   generate_name_bases.ps1   extracts Markov name bases verbatim from JS source
@@ -41,5 +46,6 @@ docs/                      this documentation
 
 ## Dependency policy
 
-`fmg-core` may depend on: `delaunator`, `rand`, `log`, `thiserror` (+ future
-`rayon` in D4 with strict determinism rules). Anything else needs an ADR.
+`fmg-core` may depend on: `delaunator`, `rand`, `log`, `thiserror`,
+`rayon` (landed in D4 under strict determinism rules), and `fmg-geom`.
+Anything else needs an ADR.

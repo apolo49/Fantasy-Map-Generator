@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: **MILESTONE D COMPLETE** + heightmap bugfix/perf pass (71e9a829). Next: Phase 2 fmg-geom or Phase 3 rendering.
+> **Last updated**: Phase 2 `fmg-geom` COMPLETE (JS-parity audited, ec9886a4/29559f8e). Next: wire province/state poles + ocean contours, or start Phase 3 rendering.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -552,3 +552,37 @@ gate re-verified byte-identical after the fix.
 heightmaps (and everything downstream: river counts ~27k -> ~1.1k debug,
 land fraction 52% -> ~41-48%) differ from pre-fix runs. This is the
 bug-fix divergence the user approved; determinism per seed still holds.
+---
+
+## Phase 2 — fmg-geom crate COMPLETE (commits `ec9886a4`, `29559f8e`)
+
+New workspace member `crates/fmg-geom`: drawing-preparation geometry on
+delaunator::Point, no simulation logic. Modules:
+
+| Module | Contents | JS source |
+|---|---|---|
+| clip.rs | clip_polygon_to_rect[_secure] (S-H, JS bit pass order L,R,B,T, secure duplicate crossings), clip_line_string (Cohen-Sutherland polyline -> open rings) | lineclip.min.js polygonclip/lineclip via commonUtils.clipPoly; resample.js |
+| area.rs | shoelace polygon_area | d3.polygonArea / features.js inline |
+| simplify.rs | iterative Douglas-Peucker, squared tolerance | libs/simplify.js (Agafonkin) |
+| label.rs | pole_of_inaccessibility[_multi]: grid sample + refinement queue, holes supported | libs/polylabel.min.js (Mapbox) via measurers.js polylabel([points], 1.0) |
+| contour.rs | marching squares w/ interpolated crossings, deterministic saddles | NEW - renderer capability |
+
+features.rs clip_poly + polygon_area now DELEGATE to fmg-geom (outputs
+identical; full-scale determinism gate passed after delegation).
+lib.rs carries the authoritative JS parity mapping table.
+fmg-app gained --seed <hex64> and --cells flags for reproducible runs.
+
+**Known local-state note**: app.rs default desired_cell_count is currently
+set to 1_000_000 in the working tree (user experiment); docs/HANDOFF
+assume 100k unless overridden. Restore or parameterize before Phase 3.
+
+### Remaining fmg-geom follow-ons
+- Wire province/state label poles through pole_of_inaccessibility_multi
+  (needs per-province cell outlines via connect_vertices)
+- Ocean depth-band contours: feed grid heights through marching_squares
+  at thresholds for the renderer's layered ocean
+
+---
+
+## Next phase decision
+Phase 3 rendering (fmg-render, wgpu) can now consume finished geometry.

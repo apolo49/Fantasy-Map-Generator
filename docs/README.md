@@ -32,6 +32,10 @@ Fantasy Map Generator.
 | Decisions | `decisions/decisions.md` |
 | Cross-cutting | `determinism-and-rng.md`, `js-to-rust-mapping.md`, `deferred-work.md` |
 
+The `crates/fmg-geom` workspace member holds Phase-2 drawing-prep
+geometry (clip/simplify/polylabel/contour); its JS parity mapping table
+lives in that crate's lib.rs docs.
+
 ## Source of truth
 
 These documents describe code on branch `feature/rust`. The original
