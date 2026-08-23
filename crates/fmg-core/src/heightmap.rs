@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, ops::Sub, time::Instant, vec};
+use std::{collections::VecDeque, time::Instant, vec};
 
 use delaunator::Point;
 use log::{debug, info};
@@ -258,6 +258,11 @@ struct TemplateContext<'a> {
     graph_height: u32,
     grid: &'a Grid,
     rng: &'a mut StdRng,
+    /// Reused visited-flags buffer (cleared per stroke) to avoid a fresh
+    /// 100 KB allocation for every Range/Trough/Pit invocation.
+    used_scratch: Vec<u8>,
+    /// Reused BFS queue/ridge buffer (cleared per stroke).
+    queue_scratch: Vec<usize>,
 }
 
 /// Per-cell elevations produced by a template run (`0..=100`).
@@ -335,11 +340,14 @@ impl Heightmap {
         }
 
         let (blob_power, line_power, mut heights, _points) = Self::set_graph(grid);
+        let cell_count = heights.len();
         let mut context = TemplateContext {
             graph_width,
             graph_height,
             grid,
             rng,
+            used_scratch: vec![0; cell_count],
+            queue_scratch: Vec::with_capacity(cell_count),
         };
 
         info!(
@@ -607,7 +615,7 @@ impl Heightmap {
         heights: &mut [u8],
         context: &mut TemplateContext,
     ) {
-        let mut used: Vec<u8> = vec![0; heights.len()];
+        let used = &mut context.used_scratch;
         let mut limit = 0;
         let mut start;
         let mut h = resolve_range(height, context.rng).clamp(0., 100.);
@@ -622,10 +630,13 @@ impl Heightmap {
             }
         }
 
+        // FIFO via head index: `Vec::remove(0)` is O(n) per pop.
         let mut queue = vec![start];
+        let mut head = 0usize;
 
-        while !queue.is_empty() {
-            let q = queue.remove(0);
+        while head < queue.len() {
+            let q = queue[head];
+            head += 1;
             h = h.powf(blob_power) * (context.rng.random::<f64>() * 0.2 + 0.9);
             if h < 1. {
                 return;
@@ -669,79 +680,106 @@ impl Heightmap {
         line_power: f64,
         context: &mut TemplateContext,
     ) {
-        let mut used: Vec<u8> = vec![0; heights.len()];
-        let mut h = resolve_range(height, context.rng).clamp(0., 100.);
-        let mut start_cell = 0_usize;
-        let mut end_cell = 0_usize;
+        let used = &mut context.used_scratch;
+        used.fill(0);
+        let mut h = resolve_range(height, context.rng).clamp(0.0, 100.0);
+        let mut start_cell = 0usize;
+        let mut end_cell = 0usize;
 
         if !range_x.is_empty() && !range_y.is_empty() {
             let start_x = Self::get_point_in_range(range_x, context.graph_width, context.rng);
             let start_y = Self::get_point_in_range(range_y, context.graph_height, context.rng);
+
             let mut limit = 0;
-            let mut end_x;
-            let mut end_y;
-            loop {
-                end_x = context.rng.random::<f64>() * context.graph_width as f64 * 0.8
+
+            let (end_x, end_y) = loop {
+                let end_x = context.rng.random::<f64>() * context.graph_width as f64 * 0.8
                     + context.graph_width as f64 * 0.1;
-                end_y = context.rng.random::<f64>() * context.graph_height as f64 * 0.7
+                let end_y = context.rng.random::<f64>() * context.graph_height as f64 * 0.7
                     + context.graph_width as f64 * 0.15;
-                let dist = end_y.sub(start_y).abs() + end_x.sub(start_x).abs();
+
+                let dist = (end_y - start_y).abs() + (end_x - start_x).abs();
                 limit += 1;
-                if !((dist < (context.graph_width as f64 / 8.)
-                    || dist > (context.graph_width as f64 / 3.))
+
+                if !((dist < context.graph_width as f64 / 8.0
+                    || dist > context.graph_width as f64 / 3.0)
                     && limit < 50)
                 {
-                    break;
+                    break (end_x, end_y);
                 }
-            }
+            };
+
             start_cell = context.grid.find_grid_cell(start_x, start_y);
             end_cell = context.grid.find_grid_cell(end_x, end_y);
         }
 
-        let range = Self::get_range(start_cell, end_cell, &mut used, context.grid, context.rng);
+        // Use `range` itself as the BFS queue. The first `range_len` entries
+        // are the original range and are retained for the final pass below.
+        // The buffer lives on the context so successive strokes reuse it.
+        let range = &mut context.queue_scratch;
+        Self::get_range(start_cell, end_cell, used, context.grid, context.rng, range);
 
-        let mut queue = range.clone();
-        let mut i = 0;
+        let range_len = range.len();
+        let mut frontier_start = 0usize;
+        let mut frontier_end = range_len;
+        let mut levels = 0usize;
 
-        while !queue.is_empty() {
-            let frontier = queue.clone();
-            queue = vec![];
-            i += 1;
-            frontier.iter().for_each(|&i| {
-                heights[i] = (heights[i] as f64 + h * (context.rng.random::<f64>() * 0.3 + 0.85))
-                    .clamp(0., 100.) as u8;
-            });
-            h = h.powf(line_power) - 1.;
-            if h < 2. {
+        while frontier_start < frontier_end {
+            for &cell in &range[frontier_start..frontier_end] {
+                let value = heights[cell] as f64 + h * (context.rng.random::<f64>() * 0.3 + 0.85);
+
+                heights[cell] = value.clamp(0.0, 100.0) as u8;
+            }
+
+            levels += 1;
+
+            h = h.powf(line_power) - 1.0;
+            if h < 2.0 {
                 break;
             }
-            frontier.iter().for_each(|&f| {
-                context.grid.cells.neighboring_cells[f]
-                    .iter()
-                    .for_each(|&i| {
-                        if used[i as usize] != 0 {
-                            queue.push(i as usize);
-                            used[i as usize] = 1;
-                        }
-                    });
-            });
+
+            let next_frontier_start = frontier_end;
+
+            // Appending to `range` replaces the old `queue.push(...)`
+            // without requiring another Vec or any cloning.
+            for index in frontier_start..frontier_end {
+                let cell = range[index];
+
+                for &neighbor in &context.grid.cells.neighboring_cells[cell] {
+                    let neighbor = neighbor as usize;
+
+                    if used[neighbor] == 0 {
+                        range.push(neighbor);
+                        used[neighbor] = 1;
+                    }
+                }
+            }
+
+            frontier_start = next_frontier_start;
+            frontier_end = range.len();
         }
 
-        range.iter().enumerate().for_each(|(d, &current)| {
-            let mut cur = current;
+        for (d, &current) in range[..range_len].iter().enumerate() {
             if d % 6 != 0 {
-                return;
+                continue;
             }
-            for _ in 0..i {
+
+            let mut cur = current;
+
+            for _ in 0..levels {
                 let min = *context.grid.cells.neighboring_cells[cur]
                     .iter()
-                    .min_by(|&&a, &&b| heights[a as usize].cmp(&heights[b as usize]))
+                    .min_by_key(|&&neighbor| heights[neighbor as usize])
                     .unwrap() as usize;
-                heights[min] =
-                    (heights[cur].saturating_mul(2).saturating_add(heights[min])).saturating_div(3);
+
+                heights[min] = heights[cur]
+                    .saturating_mul(2)
+                    .saturating_add(heights[min])
+                    .saturating_div(3);
+
                 cur = min;
             }
-        });
+        }
     }
 
     fn get_range(
@@ -750,11 +788,13 @@ impl Heightmap {
         used: &mut [u8],
         grid: &Grid,
         rng: &mut StdRng,
-    ) -> Vec<usize> {
+        range: &mut Vec<usize>,
+    ) {
         debug!("Range pathfinding from cell {start} to cell {end}");
+        range.clear();
         let mut current = start;
         let points = &grid.points;
-        let mut range = vec![current];
+        range.push(current);
         used[current] = 1;
 
         while current != end {
@@ -778,13 +818,12 @@ impl Heightmap {
                     "Range pathfinding stalled after {} cells (no unused neighbors)",
                     range.len()
                 );
-                return range;
+                return;
             }
             range.push(current);
             used[current] = 1;
         }
         debug!("Range path found: {} cells", range.len());
-        range
     }
 
     fn add_trough(
@@ -811,72 +850,86 @@ impl Heightmap {
         heights: &mut [u8],
         context: &mut TemplateContext,
     ) {
-        let mut used: Vec<u8> = vec![0; heights.len()];
-        let mut h = resolve_range(height, context.rng).clamp(0., 100.);
-        let mut start_cell = 0_usize;
-        let mut end_cell = 0_usize;
+        let used = &mut context.used_scratch;
+        used.fill(0);
+        let mut h = resolve_range(height, context.rng).clamp(0.0, 100.0);
+        let mut start_cell = 0usize;
+        let mut end_cell = 0usize;
 
         if !range_x.is_empty() && !range_y.is_empty() {
             let mut limit = 0;
-            let mut start_x;
-            let mut start_y;
-            loop {
-                start_x = Self::get_point_in_range(range_x, context.graph_width, context.rng);
-                start_y = Self::get_point_in_range(range_y, context.graph_height, context.rng);
-                // Locate the start on open water before drawing onward.
+            let (start_x, start_y) = loop {
+                let start_x = Self::get_point_in_range(range_x, context.graph_width, context.rng);
+                let start_y = Self::get_point_in_range(range_y, context.graph_height, context.rng);
+
                 start_cell = context.grid.find_grid_cell(start_x, start_y);
                 limit += 1;
+
+                // Locate the start on open water before drawing onward.
                 if !(heights[start_cell] < 20 && limit < 50) {
-                    break;
+                    break (start_x, start_y);
                 }
-            }
+            };
 
             limit = 0;
-            let mut end_x;
-            let mut end_y;
-            loop {
-                end_x = context.rng.random::<f64>() * context.graph_width as f64 * 0.8
+
+            let (end_x, end_y) = loop {
+                let end_x = context.rng.random::<f64>() * context.graph_width as f64 * 0.8
                     + context.graph_width as f64 * 0.1;
-                end_y = context.rng.random::<f64>() * context.graph_height as f64 * 0.7
+                let end_y = context.rng.random::<f64>() * context.graph_height as f64 * 0.7
                     + context.graph_height as f64 * 0.15;
+
                 let dist = (end_y - start_y).abs() + (end_x - start_x).abs();
                 limit += 1;
-                if !((dist < context.graph_width as f64 / 8.
-                    || dist > context.graph_width as f64 / 2.)
+
+                if !((dist < context.graph_width as f64 / 8.0
+                    || dist > context.graph_width as f64 / 2.0)
                     && limit < 50)
                 {
-                    break;
+                    break (end_x, end_y);
                 }
-            }
+            };
 
             end_cell = context.grid.find_grid_cell(end_x, end_y);
         }
 
-        let range = Self::get_range(start_cell, end_cell, &mut used, context.grid, context.rng);
+        // Use `range` itself as the BFS queue. Each level occupies a
+        // contiguous section of the vector. Buffer reused across strokes.
+        let range = &mut context.queue_scratch;
+        Self::get_range(start_cell, end_cell, used, context.grid, context.rng, range);
 
-        let mut queue = range.clone();
+        let mut frontier_start = 0usize;
+        let mut frontier_end = range.len();
 
-        while !queue.is_empty() {
-            let frontier = queue.clone();
-            queue = vec![];
-            frontier.iter().for_each(|&i| {
-                heights[i] = ((heights[i] as f64 - h * (context.rng.random::<f64>() * 0.3 + 0.85))
-                    .clamp(0., 100.)) as u8
-            });
-            h = h.powf(line_power - 1.);
-            if h < 2. {
+        while frontier_start < frontier_end {
+            for &cell in &range[frontier_start..frontier_end] {
+                heights[cell] = (heights[cell] as f64
+                    - h * (context.rng.random::<f64>() * 0.3 + 0.85))
+                    .clamp(0.0, 100.0) as u8;
+            }
+
+            h = h.powf(line_power - 1.0);
+            if h < 2.0 {
                 break;
             }
-            frontier.iter().for_each(|&f| {
-                context.grid.cells.neighboring_cells[f]
-                    .iter()
-                    .for_each(|&i| {
-                        if used[i as usize] != 0 {
-                            queue.push(i as usize);
-                            used[i as usize] = 1;
-                        }
-                    });
-            });
+
+            let next_frontier_start = frontier_end;
+
+            for index in frontier_start..frontier_end {
+                let cell = range[index];
+
+                for &neighbor in &context.grid.cells.neighboring_cells[cell] {
+                    let neighbor = neighbor as usize;
+
+                    if used[neighbor] == 0 {
+                        range.push(neighbor);
+                        used[neighbor] = 1;
+                    }
+                }
+            }
+
+            frontier_start = next_frontier_start;
+            frontier_end = range.len();
         }
     }
 
@@ -887,68 +940,87 @@ impl Heightmap {
         context: &mut TemplateContext,
     ) {
         let dir = direction.unwrap_or("vertical");
-        let mut width =
-            resolve_range(width_, context.rng).min(context.grid.cells_x() as f64 / 3_f64);
-        if width < 1. && chance(width, context.rng) {
+        let mut width = resolve_range(width_, context.rng).min(context.grid.cells_x() as f64 / 3.0);
+
+        if width < 1.0 && chance(width, context.rng) {
             return;
         }
-        let mut used: Vec<u8> = vec![0; heights.len()];
+
+        let used = &mut context.used_scratch;
+        used.fill(0);
         let vert = dir == "vertical";
+
         let start_x = if vert {
             (context.rng.random::<f64>() * context.graph_width as f64 * 0.4
                 + context.graph_width as f64 * 0.3)
                 .floor()
         } else {
-            5.
+            5.0
         };
+
         let start_y = if vert {
-            5.
+            5.0
         } else {
             (context.rng.random::<f64>() * context.graph_height as f64 * 0.4
                 + context.graph_height as f64 * 0.3)
                 .floor()
         };
+
         let end_x = if vert {
             (context.graph_width as f64 - start_x - context.graph_width as f64 * 0.1
                 + context.rng.random::<f64>() * context.graph_width as f64 * 0.2)
                 .floor()
         } else {
-            context.graph_width as f64 - 5.
+            context.graph_width as f64 - 5.0
         };
+
         let end_y = if vert {
-            context.graph_height as f64 - 5.
+            context.graph_height as f64 - 5.0
         } else {
             (context.graph_height as f64 - start_y - context.graph_height as f64 * 0.1
                 + context.rng.random::<f64>() * context.graph_height as f64 * 0.2)
                 .floor()
         };
+
         let start = context.grid.find_grid_cell(start_x, start_y);
         let end = context.grid.find_grid_cell(end_x, end_y);
-        let mut range = Self::get_range(start, end, &mut used, context.grid, context.rng);
-        let mut query: Vec<usize> = vec![];
+
+        let range = &mut context.queue_scratch;
+        Self::get_range(start, end, used, context.grid, context.rng, range);
+
+        // Reuse this allocation for the next frontier instead of cloning it.
+        let mut query = Vec::with_capacity(range.len());
 
         let step = 0.1 / width;
 
-        while width > 0. {
+        while width > 0.0 {
             let exp = 0.9 - step * width;
-            range.iter().for_each(|&r| {
-                context.grid.cells.neighboring_cells[r]
-                    .iter()
-                    .for_each(|&e| {
-                        let el = e as usize;
-                        if used[el] != 0 {
-                            return;
-                        }
-                        used[el] = 1;
-                        query.push(el);
-                        heights[el] = heights[el].pow(exp as u32);
-                        if heights[el] > 100 {
-                            heights[el] = 5
-                        }
-                    });
-            });
-            range = query.clone();
-            width -= 1.;
+
+            query.clear();
+
+            for &cell in range.iter() {
+                for &neighbor in &context.grid.cells.neighboring_cells[cell] {
+                    let neighbor = neighbor as usize;
+
+                    if used[neighbor] != 0 {
+                        continue;
+                    }
+
+                    used[neighbor] = 1;
+                    query.push(neighbor);
+
+                    heights[neighbor] = heights[neighbor].pow(exp as u32);
+
+                    if heights[neighbor] > 100 {
+                        heights[neighbor] = 5;
+                    }
+                }
+            }
+
+            // Swap the vectors instead of cloning `query` into `range`.
+            std::mem::swap(range, &mut query);
+
+            width -= 1.0;
         }
     }
 
