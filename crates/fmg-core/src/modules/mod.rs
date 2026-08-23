@@ -5,6 +5,7 @@
 
 pub mod biomes;
 pub mod burgs_and_states;
+pub mod coa;
 pub mod cultural;
 pub mod cultures_generator;
 pub mod features;

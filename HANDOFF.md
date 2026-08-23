@@ -505,3 +505,12 @@ here-strings `@'...'@` and never embed backtick or escaped-quote sequences.
 
 **End-to-end still green** at default scale (~12 cultures / 15 states /
 ~10k burgs / ~2k provinces; counts shift with each RNG-stream change).
+### D1.1 status (commit this one)
+tools/generate_coa_tables.ps1 extracts tinctures/typeMapping/ordinaries
+(lined/straight/data)/positions.divisions/shields/charges(types/single/
+semy/groups)/chargeData -> modules/coa/tables.rs (compiles; 220 charge
+rows). KNOWN SCRIPT DEBT before re-running: duplicate Emit-NestedSub3
+definition (last-wins works but should dedupe) and ChargeData struct
+field line needs the 'static fix applied post-gen (two one-line edits).
+Verify counts vs JS when regenerating: patterns=31, charges.types
+conventional comment says 40, chargeData rows=220.
