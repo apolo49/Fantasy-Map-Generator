@@ -1,10 +1,159 @@
-//! String helpers ported from `utils/stringUtils.js`.
+//! String helpers ported from `utils/stringUtils.js` and
+//! `utils/languageUtils.js`.
 //!
 //! The JavaScript `parseTransform` helper and the `JSON.isValid` /
 //! `JSON.safeParse` extensions are browser/serialization concerns and are
 //! intentionally omitted here.
 
+use rand::Rng;
+
 use crate::utils::number_utils::round_to;
+
+/// Characters treated as vowels by the JS language utilities
+/// (`VOWELS` in `languageUtils.js`), transcribed verbatim.
+pub const VOWELS: &str = "aeiouyɑ'əøɛœæɶɒɨɪɔɐʊɤɯаоиеёэыуюяàèìòùỳẁȁȅȉȍȕáéíóúýẃőűâêîôûŷŵäëïöüÿẅãẽĩõũỹąęįǫųāēīōūȳăĕĭŏŭǎěǐǒǔȧėȯẏẇạẹịọụỵẉḛḭṵṳ";
+
+/// Whether the character counts as a vowel (JS `vowel(c)`).
+#[must_use]
+pub fn is_vowel(character: char) -> bool {
+    VOWELS.contains(character)
+}
+
+/// Strip the last `count` characters, respecting char boundaries.
+fn strip_last(text: &str, count: usize) -> String {
+    let boundary = text
+        .char_indices()
+        .rev()
+        .nth(count.saturating_sub(1))
+        .map_or(0, |(index, _)| index);
+    text[..boundary].to_string()
+}
+
+/// Last character of the text, if any.
+fn last_char(text: &str) -> Option<char> {
+    text.chars().next_back()
+}
+
+/// Remove vowels from the end of the string (JS `trimVowels`).
+///
+/// # Examples
+///
+/// ```
+/// use fmg_core::utils::string_utils::trim_vowels;
+///
+/// assert_eq!(trim_vowels("Saxonya", 3), "Saxon");
+/// assert_eq!(trim_vowels("Io", 3), "Io");
+/// ```
+#[must_use]
+pub fn trim_vowels(text: &str, min_length: usize) -> String {
+    let mut result = text.to_string();
+    while result.chars().count() > min_length && last_char(&result).is_some_and(is_vowel) {
+        result = strip_last(&result, 1);
+    }
+    result
+}
+
+/// Derive the adjective form of a noun (JS `getAdjective`).
+///
+/// Walks the 19-rule `adjectivizationRules` table from `languageUtils.js`
+/// in order; each rule fires when its probability gate passes (`P(p)`) and
+/// its suffix/shape condition matches. First match wins; the noun returns
+/// unchanged when nothing applies.
+#[allow(clippy::too_many_lines)]
+pub fn get_adjective(noun: &str, rng: &mut rand::rngs::StdRng) -> String {
+    let length = noun.chars().count();
+    let is_ascii_word = !noun.is_empty() && noun.chars().all(|c| c.is_ascii_alphabetic());
+
+    // 1. guo: " Guo$" (note leading space, e.g. "Xiang Guo")
+    if rng.random::<f64>() < 1.0 && noun.ends_with(" Guo") {
+        return strip_last(noun, 4);
+    }
+    // 2. orszag
+    if noun.ends_with("orszag") {
+        return if length < 9 {
+            format!("{noun}ian")
+        } else {
+            strip_last(noun, 6)
+        };
+    }
+    // 3. stan
+    if noun.ends_with("stan") {
+        return if length < 9 {
+            format!("{noun}i")
+        } else {
+            trim_vowels(&strip_last(noun, 4), 3)
+        };
+    }
+    // 4. land
+    if noun.ends_with("land") {
+        if length > 9 {
+            return strip_last(noun, 4);
+        }
+        let root = trim_vowels(&strip_last(noun, 4), 0);
+        return if root.chars().count() < 3 {
+            format!("{noun}ic")
+        } else if root.chars().count() < 4 {
+            format!("{root}lish")
+        } else {
+            format!("{root}ish")
+        };
+    }
+    // 5. que -> can
+    if noun.ends_with("que") {
+        return format!("{}can", strip_last(noun, 3));
+    }
+    // 6-11. bare vowel endings
+    if noun.ends_with('a') {
+        return format!("{noun}n");
+    }
+    if noun.ends_with('o') {
+        return format!("{}an", strip_last(noun, 1));
+    }
+    if noun.ends_with('u') || noun.ends_with('i') || noun.ends_with('e') || noun.ends_with("ay") {
+        return format!("{noun}an");
+    }
+    // 12. os
+    if noun.ends_with("os") {
+        let root = trim_vowels(&strip_last(noun, 2), 0);
+        return if root.chars().count() < 4 {
+            strip_last(noun, 1)
+        } else {
+            format!("{root}ian")
+        };
+    }
+    // 13. es
+    if noun.ends_with("es") {
+        let root = trim_vowels(&strip_last(noun, 2), 0);
+        return if root.chars().count() > 7 {
+            strip_last(noun, 1)
+        } else {
+            format!("{root}ian")
+        };
+    }
+    // 14-17. probabilistic -ese/-ian endings
+    if noun.ends_with('l') && rng.random::<f64>() < 0.8 {
+        return format!("{noun}ese");
+    }
+    if noun.ends_with('n') && rng.random::<f64>() < 0.8 {
+        return format!("{noun}ese");
+    }
+    if noun.ends_with("ad") && rng.random::<f64>() < 0.8 {
+        return format!("{noun}ian");
+    }
+    if noun.ends_with("an") && rng.random::<f64>() < 0.8 {
+        return format!("{noun}ian");
+    }
+    // 18. ish: exactly six ASCII letters, p=0.25
+    if is_ascii_word && length == 6 && rng.random::<f64>() < 0.25 {
+        return format!("{}ish", trim_vowels(&strip_last(noun, 1), 3));
+    }
+    // 19. an: up to seven ASCII letters, p=0.5
+    if is_ascii_word && length <= 7 && rng.random::<f64>() < 0.5 {
+        return format!("{}an", trim_vowels(noun, 3));
+    }
+
+    noun.to_string()
+}
 
 /// Capitalize the first character of the text, leaving the rest untouched.
 ///
@@ -152,6 +301,7 @@ pub fn round_numbers_in_text(text: &str, decimal_places: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rand::SeedableRng;
 
     #[test]
     fn capitalize_first_handles_empty_and_unicode() {
@@ -181,5 +331,32 @@ mod tests {
             "no numbers here"
         );
         assert_eq!(round_numbers_in_text("1e-3", 0), "0");
+    }
+
+    #[test]
+    fn trim_vowels_stops_at_min_length() {
+        assert_eq!(trim_vowels("Saxonya", 3), "Saxon");
+        // Length guard fires before stripping once at/below minimum.
+        assert_eq!(trim_vowels("Aaaae", 4), "Aaaa");
+        assert_eq!(trim_vowels("Queens", 3), "Queens");
+    }
+
+    #[test]
+    fn adjective_rules_match_js_actions() {
+        let mut rng = rand::rngs::StdRng::seed_from_u64(1);
+        // Deterministic p=1 rules:
+        assert_eq!(get_adjective("Xiang Guo", &mut rng), "Xiang");
+        assert_eq!(get_adjective("Borszag", &mut rng), "Borszagian");
+        // Short stan -> +"i"; long stan -> trimmed root.
+        assert_eq!(get_adjective("Kurdstan", &mut rng), "Kurdstani");
+        assert_eq!(get_adjective("Turkmenistan", &mut rng), "Turkmen");
+        // Long land strips; short land builds -lish/-ish from the root.
+        assert_eq!(get_adjective("Greenland", &mut rng), "Greenish");
+        assert_eq!(get_adjective("Finland", &mut rng), "Finlish");
+        assert_eq!(get_adjective("Slovakia", &mut rng), "Slovakian");
+        assert_eq!(get_adjective("Congo", &mut rng), "Congan");
+        assert_eq!(get_adjective("Togo", &mut rng), "Togan");
+        // os/es roots:
+        assert_eq!(get_adjective("Laos", &mut rng), "Lao");
     }
 }
