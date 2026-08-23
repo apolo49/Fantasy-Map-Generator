@@ -30,7 +30,7 @@ pub struct App {
 }
 
 /// Mutable generation state shared by pipeline steps.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct AppState {
     /// Entropy the current map was seeded with; `[0; 32]` until set.
     seed: [u8; 32],
@@ -58,6 +58,50 @@ impl Default for App {
 }
 
 impl App {
+    /// Deep-clone the current app (submap tests/tooling).
+    #[must_use]
+    pub fn clone_app(&self) -> Self {
+        Self {
+            state: self.state.clone(),
+            options: self.options.clone(),
+            generation: self.generation.clone(),
+            rng: StdRng::from_seed(self.state.seed),
+        }
+    }
+
+    /// Resample a submap crop from the CURRENT map into `state`.
+    ///
+    /// Terrain and climate are sampled from the parent pack; cultures,
+    /// states, religions, provinces, burgs, military and markers are ported
+    /// by identity; routes and zones regenerate. The parent seed is reused.
+    pub fn generate_submap(&mut self, rect: crate::modules::submap::SubmapRect) {
+        let parent_grid = self.state.grid.clone();
+        let parent_pack = self.state.pack.clone();
+        let edge_policy = self.generation.edge_policy;
+        let options = crate::modules::submap::SubmapOptions {
+            lake_elevation_limit: self.generation.lake_elevation_limit,
+            height_exponent: self.generation.height_exponent,
+        };
+        info!(
+            "SUBMAP: resampling crop at ({:.0},{:.0}) x{:.2}",
+            rect.x0, rect.y0, rect.scale
+        );
+        let started = Instant::now();
+        let (grid, pack) = crate::modules::submap::build_submap(
+            &parent_grid,
+            &parent_pack,
+            &rect,
+            self.state.seed,
+            edge_policy,
+            options,
+            &self.generation,
+            &mut self.rng,
+        );
+        self.state.grid = grid;
+        self.state.pack = pack;
+        info!("SUBMAP done in {:.2?}", started.elapsed());
+    }
+
     /// Fix an explicit map seed before [`App::generate`].
     ///
     /// An all-zero seed keeps the sentinel meaning "randomize"; pass any
