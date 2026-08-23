@@ -55,3 +55,12 @@ Sub-step order inside `generate_burgs_and_states`:
    Neutral .35/Friendly .18/Suspicious .12/Rival .12/Enemy .08/Ally .05
 
 Forms (stage 15) and burg features (stage 17) run later — JS positions.
+
+10. generate_campaigns - one historical campaign per neighbor (or the
+    neutral fallback): adjective + weighted wars noun; gauss year bounds
+    (start around year-100 +/- 150; end = start + gauss(4,5) within
+    remaining years)
+11. declare_wars - independent attackers holding a Rival declare when the
+    defender is not stronger (area x expansionism gate vs gauss(1.6,.8));
+    both sides record the same ongoing Campaign{end: None} and relations
+    escalate to Enemy. Invasion zones anchor on these ongoing wars.

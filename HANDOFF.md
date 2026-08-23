@@ -6,9 +6,9 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: **MILESTONE C COMPLETE** — full cultural layer through C9 naming.
+> **Last updated**: Milestone D in progress — D0 (naming/campaigns) + D5h (determinism harness) COMPLETE.
 >
-> **Branch**: `feature/rust` | **Latest commit**: `6e0d7690` | **Tests**: 138 green
+> **Branch**: `feature/rust` | **Latest commit**: `bc562b0a` | **Tests**: 154 green
 
 ---
 
@@ -469,3 +469,39 @@ here-strings `@'...'@` and never embed backtick or escaped-quote sequences.
 ## Restoring Session
 
 `opencode -s ses_fdb1cfdd0ffejcuayM5nnt4J69`
+---
+
+## Milestone D — IN PROGRESS (D0 + D5h complete, commits `f15fa00c..bc562b0a`)
+
+| Step | Commit | Content |
+|---|---|---|
+| D0.1 | `f15fa00c` | get_adjective (19-rule table) + trim_vowels + verbatim VOWELS set |
+| D0.2 | `c4b99381` | religion_naming.rs: full wordlists, approaches pool, types/namingMethods, generate_meaning, get_deity_name, exact generateReligionName dispatch |
+| D0.3+4 | `0d21b01e` | Campaign entity; generate_campaigns + declare_wars (ongoing wars feed invasion zones); adjForms adjective titles; app passes options.calendar_year |
+| D5h | `bc562b0a` | determinism harness (16-section FNV-1a) + three real bug fixes it caught |
+
+### Bugs the harness caught on first run
+1. `generate()` re-randomized seed every run (phase-1 TODO) - with_seed was
+   silently ignored. Fixed: sentinel-only randomization.
+2. routes/river generators iterated HashMaps whose per-process RandomState
+   changed RNG draw order -> converted groupings to BTreeMap.
+   NEW RULE (docs/determinism-and-rng.md rule 5): HashMap iteration must not
+   influence generation order anywhere.
+3. wild-province naming indexed burg_ids unguarded -> .get() fallback.
+
+### Remaining Milestone D work
+- D1 COA generator (table extraction script -> modules/coa/tables.rs,
+  Coa struct + generate() decision tree, wiring into forms/burgs/provinces)
+- D2 submap/resample (affine crop+zoom per ADR plan; terrain/porting/regen
+  phases per submap.js)
+- D3 map name + fmg-app --stats/--json + custom unit rosters via real
+  passUnitLimits
+- D4 benchmarks first (Instant ignored tests), then depressions optimization
+  if warranted; rayon verified-safe loops only; preallocation audit;
+  regiment quadtree merge
+- D5 final gate: flip ignored full-scale determinism test into CI, write
+  ADRs 15 (affine submaps) + 16 (campaign conflicts), single doc-count
+  refresh, HANDOFF marks D complete
+
+**End-to-end still green** at default scale (~12 cultures / 15 states /
+~10k burgs / ~2k provinces; counts shift with each RNG-stream change).

@@ -1,7 +1,8 @@
 # Naming Algorithms
 
-Source: `naming.rs` (+ `modules/names/`); JS: `names-generator.js`,
-`river-generator.js specify`, `lakes.js getName`.
+Source: `naming.rs` (+ `modules/names/`, `modules/religion_naming.rs`,
+`utils/string_utils.rs`); JS: `names-generator.js`, `languageUtils.js`,
+`burgs-and-states.js`, `religions-generator.js`.
 
 ## Name bases
 
@@ -10,27 +11,42 @@ Source: `naming.rs` (+ `modules/names/`); JS: `names-generator.js`,
 samples a culture-flavored word; `get_state_name(seed_word, base, rng)`
 builds longer state names with orthography rules.
 
-## Rivers (`specify_rivers`)
+## Adjectives (`string_utils::get_adjective`)
+
+19-rule `adjectivizationRules` table walked in order; each rule has a
+probability gate and suffix/shape condition (guo/orszag/stan/land/que,
+bare-vowel endings, os/es roots, probabilistic -ese/-ian, 6-letter `-ish`,
+≤7-letter `-an`). `trim_vowels(s, min=3)` uses the verbatim VOWELS set.
+Feeds campaign names and adjective state titles.
+
+## Religion names (`religion_naming.rs`)
+
+Full JS machinery: seven verbatim wordlists (number/being/adjective/color/
+animal/genitive/theGenitive), the weighted `approach` pool expanded to a
+uniform array, `generate_meaning()` composition, deity =
+`"{culture}, The {meaning}"`, per-form type nouns (`types[form]`), and
+per-religion-type method pools (`namingMethods`) dispatched exactly as
+`generateReligionName`, returning `(name, expansion)` pairs — Place→state,
+Culture→culture, Supreme methods fall through on empty deities. State mode
+degrades to global without a founding state.
+
+## Rivers & lakes (`naming.rs`)
 
 1. Basin root per river via memoized parent-chain walk (acyclic)
 2. `name = culture-base word of the mouth cell`
-3. Type noun:
+3. Type noun: fork vs main × small vs big (small = below 15th-percentile
+   length; fork = index%3==0 with distinct parent)
+4. Freshwater lakes take a name from an adjacent land cell's culture base
 
-```text
-small = length < 15th-percentile(lengths)
-fork  = index % 3 == 0 && parent != 0 && parent != self   // JS each(3) proxy
-fork? big {Fork} small {Branch}
-main? big {River}   small {Creek 9, River 3, Brook 3, Stream 1}
-```
+## Campaigns & wars
 
-## Lakes (`name_lakes`)
+Historical campaigns per state draw neighbor/culture-short names through
+`get_adjective` + the weighted `wars` table; ongoing wars append a single
+shared `Campaign{attacker, defender, end: None}` to both sides — invasion
+zones anchor on those (see campaigns section in cultural-stages-early).
 
-Freshwater lakes take a name from the first land neighbor's culture base.
-Heights were already set by hydrology (`min shoreline − 0.1`).
+## State titles
 
-## Deferred naming fidelity
-
-- State adjective titles ("Ravian Empire") need `getAdjective` + `adjForms`
-- Religion names/deities use simplified word choices vs the full JS method
-tables
-Both are scheduled in Milestone D0 via a table-extraction tool script.
+`get_full_name` applies the `adjForms` branch: when the form noun is in the
+adjective list and the name is single-word, the title becomes
+`"{Adjective} {form}"` (e.g. `"Ravian Empire"`), else `"Form of Name"`.

@@ -16,8 +16,8 @@ Everything consciously left out of scope, where it belongs, and why.
 
 | Item | Current state | Target |
 |---|---|---|
-| Religion names/deities | Culture-base short words + suffix heuristics | Full JS `approach`/wordlists + `generateReligionName` methods (D0) |
-| State adjective titles | `"Form of Name"` always | `getAdjective` + `adjForms` list → `"Ravian Empire"` (D0) |
+~~Religion names/deities~~ DONE in D0 (`religion_naming.rs`, commit c4b99381)
+~~State adjective titles~~ DONE in D0 (adjForms branch, commit 0d21b01e)
 | COA heraldry | Not started | D1 with table-extraction tooling |
 | Notes/legends for markers/zones | Absent | Phase 5 persistence format |
 | Regiment quadtree merge | One regiment per platoon node, sub-threshold dropped | D4 |

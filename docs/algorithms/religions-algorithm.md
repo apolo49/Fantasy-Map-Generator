@@ -23,7 +23,7 @@ mode = Culture.
 | deity | culture-base short word; empty for Non-theism/Animism |
 | expansion | roll 0–5 → State/State/Culture/Global… ; State degrades to Global without a state |
 | expansionism | Folk 0 · Organized gauss(5,3,[0,10]) · Cult gauss(.5,.5,[0,5]) · Heresy gauss(1,.5,[0,5]) |
-| name | Culture-mode: `"{culture} {type}"`; State: `{word}ism`; Global: `{deity} {type}` — simplified vs JS method tables (deferred) |
+| name | Full JS method dispatch (generateReligionName port in religion_naming.rs): per-type namingMethods pools, types[form] nouns, Supreme fall-through; returns (name, expansion) pairs. See naming-algorithms.md. |
 
 ## Expansion
 

@@ -13,10 +13,16 @@ as an inert default ("none"); real ids start at 1.
 = none)` · `burg_type: String (Naval|Lake|Highland|River|Nomadic|Hunting|
 Generic)` · `citadel/walls/plaza/temple/shanty: bool`
 
+## Campaign
+`name` · `start: u32` · `end: Option<u32>` (None = ongoing war) ·
+`attacker/defender: Option<u32>` (wars only; historical campaigns leave both
+None). Ongoing wars are shared objects pushed to both belligerents and feed
+invasion-zone anchors.
+
 ## State
 `index` · `name` · `culture_id` · `expansionism` · `capital_burg` ·
 `cells_count` · `diplomacy: Vec<(i32, DiplomacyRelation)>` (row = this
-state's stance toward other) · `campaign` · `form: &'static str` ·
+state's stance toward other) · `campaigns: Vec<Campaign>` · `form: &'static str` ·
 `form_name/full_name: String` · `state_type: CultureType` · `center_cell` ·
 `area/rural_population/urban_population: f64` · `burgs_count: u32` ·
 `neighbors: Vec<u32>` (includes 0)
