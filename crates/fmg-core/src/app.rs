@@ -233,6 +233,7 @@ impl App {
             &self.state.grid,
             &self.generation,
             &mut self.rng,
+            self.options.calendar_year,
         );
 
         crate::modules::routes_generator::generate_routes(&mut self.state.pack, &self.state.grid);

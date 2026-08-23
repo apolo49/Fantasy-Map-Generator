@@ -91,57 +91,73 @@ fn spawn_zone(
     let owned = |c: usize| pack.cells.state_ids[c] > 0;
     let land = |c: usize| pack.cells.heights[c] >= SEA_LEVEL;
 
-    let start: usize;
-    match kind {
-        // Defender border cell adjacent to a hostile state (diplomacy proxy
-        // for the JS campaign list).
-        "Invasion" => {
-            let mut found = None;
-            'outer: for (c, &is_used) in used.iter().enumerate() {
-                if is_used || !owned(c) {
-                    continue;
+    // Anchor selection per kind. Invasion reads ongoing wars (campaigns
+    // without an end date), falling back to hostile diplomacy pairs.
+    let invasion_conflicts: Vec<(u32, u32)> = if kind == "Invasion" {
+        let mut conflicts: Vec<(u32, u32)> = Vec::new();
+        for state in pack.states.iter().skip(1) {
+            for campaign in &state.campaigns {
+                if campaign.end.is_none()
+                    && let (Some(attacker), Some(defender)) = (campaign.attacker, campaign.defender)
+                {
+                    conflicts.push((defender, attacker));
                 }
-                let defender = pack.cells.state_ids[c];
-                for &neighbor in &pack.cells.neighboring_cells[c] {
-                    let attacker = pack.cells.state_ids[neighbor as usize];
-                    if attacker <= 0 || attacker == defender {
-                        continue;
-                    }
-                    let Some(state) = pack.states.get(defender as usize) else {
-                        continue;
-                    };
-                    if state.diplomacy.iter().any(|(other, r)| {
-                        *other == i32::from(attacker)
-                            && matches!(r, DiplomacyRelation::Enemy | DiplomacyRelation::Rival)
-                    }) {
-                        found = Some(c);
-                        break 'outer;
+            }
+        }
+        if conflicts.is_empty() {
+            for state in pack.states.iter().skip(1) {
+                for (other, relation) in &state.diplomacy {
+                    if matches!(
+                        relation,
+                        DiplomacyRelation::Enemy | DiplomacyRelation::Rival
+                    ) && *other > 0
+                    {
+                        conflicts.push((state.index, u32::try_from(*other).unwrap_or(0)));
                     }
                 }
             }
-            start = found?;
+        }
+        conflicts
+    } else {
+        Vec::new()
+    };
+
+    let start: usize = match kind {
+        "Invasion" => {
+            if invasion_conflicts.is_empty() {
+                return None;
+            }
+            let &(defender_id, attacker_id) =
+                &invasion_conflicts[rng.random_range(0..invasion_conflicts.len())];
+            used.iter()
+                .enumerate()
+                .find(|(c, is_used)| {
+                    !(**is_used)
+                        && owned(*c)
+                        && pack.cells.state_ids[*c] as u32 == defender_id
+                        && pack.cells.neighboring_cells[*c]
+                            .iter()
+                            .any(|&nb| pack.cells.state_ids[nb as usize] as u32 == attacker_id)
+                })
+                .map(|(c, _)| c)?
         }
         // Rebel province: state cells near a different state's border.
-        "Rebels" => {
-            start = (0..n).find(|&c| {
-                !used[c]
-                    && owned(c)
-                    && pack.cells.neighboring_cells[c]
-                        .iter()
-                        .any(|&nb| pack.cells.state_ids[nb as usize] != pack.cells.state_ids[c])
-            })?;
-        }
+        "Rebels" => (0..n).find(|&c| {
+            !used[c]
+                && owned(c)
+                && pack.cells.neighboring_cells[c]
+                    .iter()
+                    .any(|&nb| pack.cells.state_ids[nb as usize] != pack.cells.state_ids[c])
+        })?,
         // Organized faith spreading into neighboring folk lands.
-        "Proselytism" => {
-            start = (0..n).find(|&c| {
-                !used[c]
-                    && land(c)
-                    && pack.cells.religion_ids[c] != 0
-                    && pack.cells.neighboring_cells[c].iter().any(|&nb| {
-                        pack.cells.religion_ids[nb as usize] != pack.cells.religion_ids[c]
-                    })
-            })?;
-        }
+        "Proselytism" => (0..n).find(|&c| {
+            !used[c]
+                && land(c)
+                && pack.cells.religion_ids[c] != 0
+                && pack.cells.neighboring_cells[c]
+                    .iter()
+                    .any(|&nb| pack.cells.religion_ids[nb as usize] != pack.cells.religion_ids[c])
+        })?,
         // Crusade targets heresy lands.
         "Crusade" => {
             let heresies: Vec<u32> = pack
@@ -151,63 +167,49 @@ fn spawn_zone(
                 .filter(|r| r.religion_type == "Heresy")
                 .map(|r| r.index)
                 .collect();
-            start = (0..n).find(|&c| !used[c] && heresies.contains(&pack.cells.religion_ids[c]))?;
+            (0..n).find(|&c| !used[c] && heresies.contains(&pack.cells.religion_ids[c]))?
         }
         // Disease/disaster erupt in settlements.
-        "Disease" | "Disaster" => {
-            start = (1..pack.burgs.len())
-                .map(|b| pack.burgs[b].cell as usize)
-                .find(|&c| !used[c])?;
-        }
+        "Disease" | "Disaster" => (1..pack.burgs.len())
+            .map(|b| pack.burgs[b].cell as usize)
+            .find(|&c| !used[c])?,
         // Eruption rings volcano-marked peaks.
-        "Eruption" => {
-            start = (0..n).find(|&c| !used[c] && pack.cells.heights[c] >= 70)?;
-        }
+        "Eruption" => (0..n).find(|&c| !used[c] && pack.cells.heights[c] >= 70)?,
         // Avalanches hit highland roads.
-        "Avalanche" => {
-            start = (0..n).find(|&c| {
-                !used[c]
-                    && pack.cells.heights[c] >= 50
-                    && pack.cells.road_flags.get(c).copied().unwrap_or(false)
-            })?;
-        }
+        "Avalanche" => (0..n).find(|&c| {
+            !used[c]
+                && pack.cells.heights[c] >= 50
+                && pack.cells.road_flags.get(c).copied().unwrap_or(false)
+        })?,
         // Fault lines run through elevated terrain.
-        "Fault" => {
-            start = (0..n).find(|&c| !used[c] && pack.cells.heights[c] >= 70)?;
-        }
+        "Fault" => (0..n).find(|&c| !used[c] && pack.cells.heights[c] >= 70)?,
         // Floods strike large-river settlements.
         "Flood" => {
-            let flux_threshold = {
-                let mut vals: Vec<f32> = pack
-                    .cells
-                    .river_fluxes
-                    .iter()
-                    .copied()
-                    .filter(|f| *f > 0.0)
-                    .collect();
-                vals.sort_by(|a, b| b.total_cmp(a));
-                let idx = (vals.len() / 100).min(vals.len().saturating_sub(1));
-                let _ = idx;
-                vals.first().copied().unwrap_or(0.0)
-            };
-            start = (0..n).find(|&c| {
+            let mut vals: Vec<f32> = pack
+                .cells
+                .river_fluxes
+                .iter()
+                .copied()
+                .filter(|f| *f > 0.0)
+                .collect();
+            vals.sort_by(|a, b| b.total_cmp(a));
+            let flux_threshold = vals.first().copied().unwrap_or(0.0);
+            (0..n).find(|&c| {
                 !used[c]
                     && pack.cells.heights[c] < 50
                     && pack.cells.river_ids[c] != 0
                     && pack.cells.river_fluxes[c] > flux_threshold
                     && pack.cells.burg_ids[c] != 0
-            })?;
+            })?
         }
         // Tsunamis start at open-sea coastlines (not lakes).
-        "Tsunami" => {
-            start = (0..n).find(|&c| {
-                !used[c]
-                    && pack.cells.coast_distances[c] == crate::modules::features::WATER_COAST
-                    && !is_lake_cell(pack, c)
-            })?;
-        }
+        "Tsunami" => (0..n).find(|&c| {
+            !used[c]
+                && pack.cells.coast_distances[c] == crate::modules::features::WATER_COAST
+                && !is_lake_cell(pack, c)
+        })?,
         _ => return None,
-    }
+    };
 
     used[start] = true;
     let max_cells = {

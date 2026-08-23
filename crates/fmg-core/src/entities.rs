@@ -114,8 +114,9 @@ pub struct State {
     pub cells_count: u32,
     /// Bilateral diplomatic relations (JS `generateDiplomacy`).
     pub diplomacy: Vec<(i32, DiplomacyRelation)>,
-    /// Campaign/lore text (JS `generateCampaigns`).
-    pub campaign: String,
+    /// Historical campaigns and ongoing wars (JS `campaigns`); wars carry
+    /// attacker/defender ids and no end date.
+    pub campaigns: Vec<Campaign>,
     /// State form: `"Kingdom"`, `"Republic"` etc.
     pub form: &'static str,
     /// Form display noun (JS `formName`, e.g. `"Grand Duchy"`); empty until
@@ -137,6 +138,21 @@ pub struct State {
     pub burgs_count: u32,
     /// Adjacent state ids (JS `neighbors` set from collectStatistics).
     pub neighbors: Vec<u32>,
+}
+
+/// A historical campaign or ongoing war (JS campaign objects).
+#[derive(Debug, Clone, Default)]
+pub struct Campaign {
+    /// Display name, e.g. `"Ravian War"`.
+    pub name: String,
+    /// Start year.
+    pub start: u32,
+    /// End year; `None` while the conflict is ongoing.
+    pub end: Option<u32>,
+    /// Attacking state id (wars only).
+    pub attacker: Option<u32>,
+    /// Defending state id (wars only).
+    pub defender: Option<u32>,
 }
 
 /// Bilateral relation between two states.

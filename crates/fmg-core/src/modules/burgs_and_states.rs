@@ -10,12 +10,13 @@ use std::collections::{BinaryHeap, HashMap};
 use rand::Rng;
 use rand::rngs::StdRng;
 
-use crate::entities::{Burg, CultureType, DiplomacyRelation, State};
+use crate::entities::{Burg, Campaign, CultureType, DiplomacyRelation, State};
 use crate::graph::Grid;
 use crate::modules::features::FeatureKind;
 use crate::options::GenerationOptions;
 use crate::pack::Pack;
 use crate::utils::probability_utils::{chance, gauss_clamped, weighted_choice};
+use crate::utils::string_utils::{get_adjective, trim_vowels};
 
 const SEA_LEVEL: u8 = 20;
 
@@ -28,6 +29,7 @@ pub fn generate_burgs_and_states(
     grid: &Grid,
     options: &GenerationOptions,
     rng: &mut StdRng,
+    current_year: u32,
 ) {
     let cell_count = pack.cells.len();
 
@@ -85,7 +87,7 @@ pub fn generate_burgs_and_states(
     // -- 7. Specify burgs (ports, population, features) --
     specify_burgs(pack, grid, rng);
 
-    // -- 8. Diplomacy --
+    // -- 8. Diplomacy (relations matrix) --
     generate_diplomacy(&mut states, rng);
 
     pack.states = states;
@@ -93,6 +95,11 @@ pub fn generate_burgs_and_states(
         let (cells, burgs) = (&pack.cells, &pack.burgs);
         collect_statistics(&mut pack.states, cells, burgs);
     }
+
+    // -- 9. Campaigns & wars (need area statistics, like JS) --
+    let mut campaign_names = crate::modules::names::NameGenerator::new();
+    generate_campaigns(&mut pack.states, &mut campaign_names, rng, current_year);
+    declare_wars(&mut pack.states, rng, current_year);
 
     log::info!(
         "Generated {} burgs across {} states",
@@ -734,7 +741,7 @@ pub fn define_state_forms(pack: &mut Pack, rng: &mut StdRng) {
             _ => pick_form(rng, ANARCHY_FORMS),
         };
 
-        state.full_name = get_full_name(&state.name, &state.form_name);
+        state.full_name = get_full_name(&state.name, &state.form_name, rng);
     }
 }
 
@@ -745,14 +752,41 @@ fn pick_form(rng: &mut StdRng, pool: &[(&str, u32)]) -> String {
         .to_string()
 }
 
-fn get_full_name(name: &str, form_name: &str) -> String {
+/// Forms displayed with an adjective title, e.g. `"Ravian Empire"` (JS
+/// `adjForms`).
+const ADJ_FORMS: &[&str] = &[
+    "Empire",
+    "Sultanate",
+    "Khaganate",
+    "Shogunate",
+    "Caliphate",
+    "Despotate",
+    "Theocracy",
+    "Oligarchy",
+    "Union",
+    "Confederation",
+    "Trade Company",
+    "League",
+    "Tetrarchy",
+    "Triumvirate",
+    "Diarchy",
+    "Horde",
+    "Marches",
+];
+
+fn get_full_name(name: &str, form_name: &str, rng: &mut StdRng) -> String {
     if form_name.is_empty() {
         return name.to_string();
     }
     if name.is_empty() {
         return format!("The {form_name}");
     }
-    format!("{form_name} of {name}")
+    let adjective_form = ADJ_FORMS.contains(&form_name) && !name.contains(['-', ' ']);
+    if adjective_form {
+        format!("{} {form_name}", get_adjective(name, rng))
+    } else {
+        format!("{form_name} of {name}")
+    }
 }
 
 fn median_of(values: &mut [f64]) -> f64 {
@@ -769,6 +803,144 @@ fn median_of(values: &mut [f64]) -> f64 {
 }
 
 /// Generate bilateral diplomatic relations between states.
+/// Historical campaigns against each neighbor (JS `generateCampaigns`).
+fn generate_campaigns(
+    states: &mut [State],
+    names: &mut crate::modules::names::NameGenerator,
+    rng: &mut StdRng,
+    year: u32,
+) {
+    for i in 1..states.len() {
+        let culture_short = names.get_base_short(states[i].culture_id as usize, rng);
+        let neighbor_ids: Vec<u32> = if states[i].neighbors.is_empty() {
+            vec![0]
+        } else {
+            states[i].neighbors.clone()
+        };
+
+        for neighbor in neighbor_ids {
+            let counterpart = usize::try_from(neighbor).unwrap_or(0);
+            let base_name = if neighbor != 0
+                && chance(0.8, rng)
+                && let Some(other) = states.get(counterpart)
+            {
+                other.name.clone()
+            } else {
+                culture_short.clone()
+            };
+            let name = format!("{} {}", get_adjective(&base_name, rng), weighted_war(rng));
+
+            let start = gauss_clamped(
+                rng,
+                f64::from(year.saturating_sub(100)),
+                150.0,
+                1.0,
+                f64::from(year.saturating_sub(6)),
+                0,
+            ) as u32;
+            let end_bound = year.saturating_sub(start).saturating_sub(1).max(1);
+            let end = start + gauss_clamped(rng, 4.0, 5.0, 1.0, f64::from(end_bound), 0) as u32;
+            states[i].campaigns.push(Campaign {
+                name,
+                start,
+                end: Some(end),
+                attacker: None,
+                defender: None,
+            });
+        }
+        states[i].campaigns.sort_by_key(|c| c.start);
+    }
+}
+
+/// Weighted war nouns (JS `wars` table).
+fn weighted_war(rng: &mut StdRng) -> &'static str {
+    const WARS: &[(&str, u32)] = &[
+        ("War", 6),
+        ("Conflict", 2),
+        ("Campaign", 4),
+        ("Invasion", 2),
+        ("Conquest", 1),
+        ("Hostilities", 1),
+        ("Engagement", 1),
+        ("Occupation", 1),
+        ("Revolt", 1),
+        ("Rebellion", 1),
+        ("Crusade", 1),
+        ("Clash", 1),
+        ("Skirmish", 1),
+        ("Attack", 1),
+        ("Raid", 1),
+        ("Defense", 1),
+        ("Offensive", 1),
+        ("Onslaught", 1),
+        ("Aggression", 1),
+        ("Operation", 1),
+        ("Blitz", 1),
+        ("Incursion", 1),
+    ];
+    weighted_choice(rng, WARS).copied().unwrap_or("War")
+}
+
+/// Ongoing war declarations between rivals (JS tail of `generateDiplomacy`).
+///
+/// An independent attacker with a Rival declares when the defender is not
+/// clearly stronger; both sides record the same ongoing campaign
+/// (`end: None`) which invasion zones later consume.
+fn declare_wars(states: &mut [State], rng: &mut StdRng, year: u32) {
+    for attacker in 1..states.len() {
+        let rival_partners: Vec<usize> = states[attacker]
+            .diplomacy
+            .iter()
+            .filter(|(_, r)| *r == DiplomacyRelation::Rival)
+            .map(|(other, _)| usize::try_from(*other).unwrap_or(0))
+            .filter(|&d| d > 0 && d < states.len())
+            .collect();
+        if rival_partners.is_empty() {
+            continue;
+        }
+        if states[attacker]
+            .diplomacy
+            .iter()
+            .any(|(_, r)| *r == DiplomacyRelation::Enemy)
+        {
+            continue; // already at war
+        }
+
+        let defender = rival_partners[rng.random_range(0..rival_partners.len())];
+        let attack_power = states[attacker].area * states[attacker].expansionism;
+        let defense_power = states[defender].area * states[defender].expansionism;
+        if attack_power < defense_power * gauss_clamped(rng, 1.6, 0.8, 0.0, 10.0, 2) {
+            continue; // defender is too strong
+        }
+
+        let attacker_name = states[attacker].name.clone();
+        let defender_name = states[defender].name.clone();
+        let name = format!("{attacker_name}-{}ian War", trim_vowels(&defender_name, 3));
+        let start = year.saturating_sub(gauss_clamped(rng, 2.0, 3.0, 0.0, 10.0, 0) as u32);
+        let campaign = Campaign {
+            name,
+            start,
+            end: None,
+            attacker: Some(attacker as u32),
+            defender: Some(defender as u32),
+        };
+        states[attacker].campaigns.push(campaign.clone());
+        states[defender].campaigns.push(campaign);
+
+        // JS escalates the pair to open war.
+        for (other, relation) in &mut states[attacker].diplomacy {
+            if usize::try_from(*other).unwrap_or(0) == defender {
+                *relation = DiplomacyRelation::Enemy;
+            }
+        }
+        for (other, relation) in &mut states[defender].diplomacy {
+            if usize::try_from(*other).unwrap_or(0) == attacker {
+                *relation = DiplomacyRelation::Enemy;
+            }
+        }
+    }
+}
+
 fn generate_diplomacy(states: &mut [State], rng: &mut StdRng) {
     let relations_pool: &[DiplomacyRelation] = &[
         DiplomacyRelation::Neutral,
