@@ -56,6 +56,10 @@ pub fn generate_burgs_and_states(
         pack.cells.state_ids[capital_cell] = state_index as i16;
         pack.cells.burg_ids[capital_cell] = state_ordinal as u32 + 1;
 
+        // Fresh state arms from the founding culture's type (JS createStates).
+        let state_coa =
+            crate::modules::coa::generate_coa(None, 0.0, 0.0, state_type.as_str(), None, rng);
+
         states.push(State {
             index: state_index,
             culture_id,
@@ -63,6 +67,7 @@ pub fn generate_burgs_and_states(
             capital_burg: state_ordinal as u32 + 1,
             state_type,
             center_cell: capital_cell as u32,
+            coa: Some(state_coa),
             ..Default::default()
         });
     }
@@ -91,6 +96,10 @@ pub fn generate_burgs_and_states(
     generate_diplomacy(&mut states, rng);
 
     pack.states = states;
+
+    // -- 7b. Burg emblems (JS emblems inside specifyBurgs; run after state
+    //        assignment so parent arms are reachable) --
+    define_burg_coas(pack, rng);
     {
         let (cells, burgs) = (&pack.cells, &pack.burgs);
         collect_statistics(&mut pack.states, cells, burgs);
@@ -620,6 +629,43 @@ pub fn define_burg_features(pack: &mut Pack, rng: &mut StdRng) {
     }
 }
 
+/// Assign each burg its coat of arms derived from the state arms with
+/// kinship adjustments (JS emblem block of `specifyBurgs`).
+fn define_burg_coas(pack: &mut Pack, rng: &mut StdRng) {
+    for burg_index in 1..pack.burgs.len() {
+        let burg = pack.burgs[burg_index].clone();
+        if burg.state_id <= 0 || burg.state_id as usize >= pack.states.len() {
+            continue;
+        }
+        let mut kinship = 0.25_f64;
+        if burg.is_capital {
+            kinship += 0.1;
+        } else if burg.port != 0 {
+            kinship -= 0.1;
+        }
+        let state_culture = pack.states[burg.state_id as usize].culture_id;
+        if burg.culture_id != state_culture {
+            kinship -= 0.25;
+        }
+        let coa_type = if burg.is_capital && chance(0.2, rng) {
+            "Capital"
+        } else if burg.burg_type == "Generic" {
+            "City"
+        } else {
+            burg.burg_type.as_str()
+        };
+        let parent_arms = pack.states[burg.state_id as usize].coa.clone();
+        let coa = crate::modules::coa::generate_coa(
+            parent_arms.as_ref(),
+            kinship,
+            0.0,
+            coa_type,
+            None,
+            rng,
+        );
+        pack.burgs[burg_index].coa = Some(coa);
+    }
+}
 /// Assign government form, form noun, and full display title to each state.
 ///
 /// Full port of JS `defineStateForms`: monarchy tiers from area statistics,

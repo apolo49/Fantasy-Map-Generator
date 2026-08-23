@@ -140,13 +140,31 @@ pub fn generate_provinces(
         forms_used[state.index as usize] = forms_for(state.form).to_vec();
 
         for &burg in candidates.iter().take(count) {
-            let name = if rng.random_bool(0.5) {
+            let named_after_burg = rng.random_bool(0.5);
+            let name = if named_after_burg {
                 burg.name.clone()
             } else {
                 let short = names.get_base_short(state.culture_id as usize, rng);
                 names.get_state_name(&short, state.culture_id as usize, rng)
             };
             pick_form(&mut forms_used[state.index as usize], rng); // diversify later draws
+
+            // Province arms inherit from the founding burg (JS kinship .8/.4).
+            let kinship = if named_after_burg { 0.8 } else { 0.4 };
+            let coa_type = if burg.burg_type == "Generic" {
+                "City"
+            } else {
+                burg.burg_type.as_str()
+            };
+            let parent_arms = burg.coa.clone();
+            let province_coa = crate::modules::coa::generate_coa(
+                parent_arms.as_ref(),
+                kinship,
+                0.0,
+                coa_type,
+                None,
+                rng,
+            );
 
             let index = provinces.len() as u32;
             province_ids[burg.cell as usize] = index;
@@ -158,6 +176,7 @@ pub fn generate_provinces(
                 burgs: vec![burg.index],
                 area: 0.0,
                 population: 0.0,
+                coa: Some(province_coa),
             });
         }
     }
@@ -362,6 +381,32 @@ fn generate_wild_provinces(
                 .copied()
                 .unwrap_or("Territory");
 
+            // Wild arms: colony/island dominions of the state (JS wild block).
+            let dominion = if colony {
+                0.95
+            } else if single_isle_like(pack, center) {
+                0.7
+            } else {
+                0.3
+            };
+            let burg_type_at = if burg_id != 0 {
+                pack.burgs
+                    .get(burg_id as usize)
+                    .map_or("Generic", |b| b.burg_type.as_str())
+                    .to_string()
+            } else {
+                "Generic".to_string()
+            };
+            let state_arms = state.coa.clone();
+            let wild_coa = crate::modules::coa::generate_coa(
+                state_arms.as_ref(),
+                0.4,
+                dominion,
+                &burg_type_at,
+                None,
+                rng,
+            );
+
             provinces.push(Province {
                 index,
                 name,
@@ -370,6 +415,7 @@ fn generate_wild_provinces(
                 burgs: Vec::new(),
                 area: 0.0,
                 population: 0.0,
+                coa: Some(wild_coa),
             });
         }
     }
@@ -379,6 +425,14 @@ fn generate_wild_provinces(
 ///
 /// Cost bands favor own-state land (3) over foreign land (20) and coastal
 /// water (10) over deep ocean (30), letting island chains coalesce.
+/// Single-island heuristic for dominion rolls: anchor sits on a land feature
+/// with no other same-state land neighbors beyond the blob (JS singleIsle).
+fn single_isle_like(pack: &Pack, center: usize) -> bool {
+    let feature = pack.cells.feature_ids[center];
+    pack.cells.neighboring_cells[center]
+        .iter()
+        .all(|&nb| pack.cells.feature_ids[nb as usize] == feature)
+}
 fn expand_single_province(
     pack: &Pack,
     center: usize,

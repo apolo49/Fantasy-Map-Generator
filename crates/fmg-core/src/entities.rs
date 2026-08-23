@@ -95,6 +95,8 @@ pub struct Burg {
     pub temple: bool,
     /// Shanty town outside walls for large unwalled populations.
     pub shanty: bool,
+    /// Inherited arms (JS `b.coa`).
+    pub coa: Option<crate::modules::coa::Coa>,
 }
 
 /// An organized political territory.
@@ -138,6 +140,8 @@ pub struct State {
     pub burgs_count: u32,
     /// Adjacent state ids (JS `neighbors` set from collectStatistics).
     pub neighbors: Vec<u32>,
+    /// State arms generated at creation (JS `createStates`).
+    pub coa: Option<crate::modules::coa::Coa>,
 }
 
 /// A historical campaign or ongoing war (JS campaign objects).
@@ -155,7 +159,23 @@ pub struct Campaign {
     pub defender: Option<u32>,
 }
 
-/// Bilateral relation between two states.
+impl CultureType {
+    /// JS string form used for COA type-mapping and save parity.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Generic => "Generic",
+            Self::Naval => "Naval",
+            Self::River => "River",
+            Self::Lake => "Lake",
+            Self::Nomadic => "Nomadic",
+            Self::Hunting => "Hunting",
+            Self::Highland => "Highland",
+        }
+    }
+}
+
+/// Bilateral relation between two states./// Bilateral relation between two states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DiplomacyRelation {
     #[default]
@@ -296,6 +316,8 @@ pub struct Province {
     pub area: f64,
     /// Population estimate.
     pub population: f64,
+    /// Arms derived from the founding burg or state (JS `p.coa`).
+    pub coa: Option<crate::modules::coa::Coa>,
 }
 
 /// Military unit formation belonging to a state.
