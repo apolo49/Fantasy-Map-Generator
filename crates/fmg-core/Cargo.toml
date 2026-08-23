@@ -5,6 +5,7 @@ edition.workspace = true
 description = "Headless fantasy map generation: graph, heightmap, and cultural simulation"
 
 [dependencies]
+fmg-geom = { path = "../fmg-geom" }
 rayon = "1.10"
 delaunator = { workspace = true }
 log = { workspace = true }

@@ -158,7 +158,7 @@ impl App {
 
         // Honor an explicit override (tests/tooling); default to 100k.
         if self.state.desired_cell_count() == 0 {
-            self.state.set_desired_cell_count(1_000_000); //100_000);
+            self.state.set_desired_cell_count(100_000); //100_000);
         }
         info!(
             "Building coarse grid for {} desired cells...",

@@ -436,106 +436,16 @@ pub fn connect_vertices(
 /// rectangle using Sutherland-Hodgman (port of `clipPoly`).
 ///
 /// `bounds` is `(width, height)`; the rectangle spans `[0, w] x [0, h]`.
+/// Clip a polygon to the map rectangle (delegates to `fmg-geom`).
+#[must_use]
 pub fn clip_poly(polygon: &[delaunator::Point], bounds: (f64, f64)) -> Vec<delaunator::Point> {
-    if polygon.len() < 3 {
-        return polygon.to_vec();
-    }
-
-    // Straightforward Sutherland-Hodgman, one edge at a time. Each pass
-    // keeps the portion of the polygon on the "inside" of one line.
-    fn clip_line(
-        polygon: &[delaunator::Point],
-        distance: impl Fn(&delaunator::Point) -> f64,
-        intersect: impl Fn(&delaunator::Point, &delaunator::Point) -> delaunator::Point,
-    ) -> Vec<delaunator::Point> {
-        if polygon.is_empty() {
-            return vec![];
-        }
-        let mut output = Vec::with_capacity(polygon.len() + 1);
-        let mut previous_index = polygon.len() - 1;
-        for current_index in 0..polygon.len() {
-            let previous = &polygon[previous_index];
-            let current = &polygon[current_index];
-            let previous_side = distance(previous) >= 0.0;
-            let current_side = distance(current) >= 0.0;
-            if current_side {
-                if !previous_side {
-                    output.push(intersect(previous, current));
-                }
-                output.push(current.clone());
-            } else if previous_side {
-                output.push(intersect(previous, current));
-            }
-            previous_index = current_index;
-        }
-        output
-    }
-
-    let (width, height) = bounds;
-    let mut clipped = polygon.to_vec();
-    // Left edge: keep x >= 0.
-    clipped = clip_line(
-        &clipped,
-        |p| p.x,
-        |a, b| {
-            let t = a.x / (a.x - b.x);
-            delaunator::Point {
-                x: 0.0,
-                y: a.y + t * (b.y - a.y),
-            }
-        },
-    );
-    // Right edge: keep x <= width -> signed distance width - x.
-    clipped = clip_line(
-        &clipped,
-        |p| width - p.x,
-        |a, b| {
-            let t = (width - a.x) / (b.x - a.x);
-            delaunator::Point {
-                x: width,
-                y: a.y + t * (b.y - a.y),
-            }
-        },
-    );
-    // Top edge: keep y >= 0.
-    clipped = clip_line(
-        &clipped,
-        |p| p.y,
-        |a, b| {
-            let t = a.y / (a.y - b.y);
-            delaunator::Point {
-                x: a.x + t * (b.x - a.x),
-                y: 0.0,
-            }
-        },
-    );
-    // Bottom edge: keep y <= height.
-    clipped = clip_line(
-        &clipped,
-        |p| height - p.y,
-        |a, b| {
-            let t = (height - a.y) / (b.y - a.y);
-            delaunator::Point {
-                x: a.x + t * (b.x - a.x),
-                y: height,
-            }
-        },
-    );
-    clipped
+    fmg_geom::clip::clip_polygon_to_rect(polygon, bounds.0, bounds.1)
 }
-
 /// Shoelace formula; positive when the ring winds counter-clockwise in
 /// standard math orientation, negative on screen (y-down) polygons.
 #[must_use]
 pub fn polygon_area(points: &[delaunator::Point]) -> f64 {
-    let mut area = 0.0;
-    for window in points.windows(2) {
-        area += window[0].x * window[1].y - window[1].x * window[0].y;
-    }
-    if let (Some(last), Some(first)) = (points.last(), points.first()) {
-        area += last.x * first.y - first.x * last.y;
-    }
-    area / 2.0
+    fmg_geom::area::polygon_area(points)
 }
 #[cfg(test)]
 mod markup_tests {

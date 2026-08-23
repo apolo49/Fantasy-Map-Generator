@@ -90,10 +90,18 @@ name = "fmg-core"
 version = "0.1.0"
 dependencies = [
  "delaunator",
+ "fmg-geom",
  "log",
  "rand",
  "rayon",
  "thiserror",
+]
+
+[[package]]
+name = "fmg-geom"
+version = "0.1.0"
+dependencies = [
+ "delaunator",
 ]
 
 [[package]]
