@@ -145,17 +145,31 @@ pub fn generate_religions(
         };
         let form = pick(rng, form_pool);
         let culture_id = pack.cells.culture_ids[cell];
+        let culture_word = names.get_base_short(culture_id as usize, rng);
+        let culture_name = pack
+            .cultures
+            .get(culture_id as usize)
+            .map_or("Unknown".to_string(), |c| c.name.clone());
 
-        // Expansion mode from naming method (Place→state, Culture→culture,
-        // else global); state mode degrades to global without a state.
-        let expansion = match rng.random_range(0..6) {
-            0 | 1 => ReligionExpansion::State,
-            2 => ReligionExpansion::Culture,
-            _ => ReligionExpansion::Global,
+        // Supreme deity (JS getDeityName); absent for non-theist forms.
+        let deity = if matches!(form, "Non-theism" | "Animism") {
+            String::new()
+        } else {
+            crate::modules::religion_naming::get_deity_name(&culture_word, rng)
         };
-        if expansion == ReligionExpansion::State && pack.cells.state_ids[cell] == 0 {
-            // degrade handled below via stored field mutation
-        }
+
+        // Name + expansion mode from the faithful method dispatch
+        // (JS generateReligionName); state mode degrades to global without
+        // a state.
+        let random_culture_word = names.get_base_short(culture_id as usize, rng);
+        let ctx = crate::modules::religion_naming::NameContext {
+            pack,
+            culture_word: &random_culture_word,
+            culture_name: &culture_name,
+            center: cell,
+        };
+        let (name, expansion) =
+            crate::modules::religion_naming::generate_religion_name(&ctx, rtype, form, &deity, rng);
         let expansion = if expansion == ReligionExpansion::State && pack.cells.state_ids[cell] == 0
         {
             ReligionExpansion::Global
@@ -168,29 +182,6 @@ pub fn generate_religions(
             "Organized" => gauss_clamped(rng, 5.0, 3.0, 0.0, 10.0, 1),
             "Cult" => gauss_clamped(rng, 0.5, 0.5, 0.0, 5.0, 1),
             _ => gauss_clamped(rng, 1.0, 0.5, 0.0, 5.0, 1),
-        };
-
-        // Supreme deity from the founding culture's name base; absent for
-        // non-theist/animist forms.
-        let deity_word = names.get_base_short(culture_id as usize, rng);
-        let deity = if matches!(form, "Non-theism" | "Animism") {
-            String::new()
-        } else {
-            deity_word.clone()
-        };
-
-        let culture_name = pack
-            .cultures
-            .get(culture_id as usize)
-            .map_or("Unknown".to_string(), |c| c.name.clone());
-        let name = match expansion {
-            ReligionExpansion::Culture => format!("{culture_name} {rtype}"),
-            ReligionExpansion::State => format!(
-                "{}ism",
-                deity_word.trim_start_matches(|c: char| !c.is_ascii_alphabetic())
-            )
-            .replace("ismism", "ism"),
-            ReligionExpansion::Global => format!("{deity_word} {rtype}"),
         };
 
         let index = religions.len() as u32;

@@ -16,6 +16,7 @@ pub mod names;
 pub mod naming;
 pub mod provinces_generator;
 pub mod regraph;
+pub mod religion_naming;
 pub mod religions_generator;
 pub mod river_generator;
 pub mod routes_generator;
