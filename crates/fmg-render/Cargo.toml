@@ -1,0 +1,10 @@
+[package]
+name = "fmg-render"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+wgpu = "24"
+pollster = "0.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+bytemuck = "1"

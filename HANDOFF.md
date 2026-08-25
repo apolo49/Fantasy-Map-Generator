@@ -584,8 +584,24 @@ assume 100k unless overridden. Restore or parameterize before Phase 3.
 
 ---
 
-## Next phase decision
-Phase 3 rendering (fmg-render, wgpu) can now consume finished geometry.
+## Phase 3 - fmg-render (wgpu) - IN PROGRESS
+
+Tech decision: faithful layered-map rendering on wgpu. The JS original is an ordered ~30-layer SVG stack; we reproduce that z-order with GPU tessellated fills/strokes. Offscreen-first: every step renders to a texture exportable as PNG; windowed presentation lands with Phase 4 UI.
+
+| Step | Content |
+|---|---|
+| R1 | crate skeleton: offscreen device + clear pass + PNG readback proof |
+| R2 | Scene model (ordered layers of Fill/Stroke ops) + lyon fill/stroke tessellation |
+| R3 | heightmap band polygons -> filled terrain layers (draw-heightmap port) |
+| R4 | ocean base rect + E1 chains strokes + coastline strokes + lake fills by group |
+| R5 | state body/halo fills from cell outlines; state/province border strokes |
+| R6 | river polyline strokes (discharge width); roads solid / trails thin / searoutes dashed |
+| R7 | burg dots/icons + marker glyphs + military regiment blocks |
+| R8 | text pipeline (glyph atlas, ab_glyph) -> state curved labels + burg labels |
+| R9 | COA emblem textures, scalebar/compass chrome |
+| R10 | determinism policy: same-device byte parity test for full frame |
+
+Determinism note: byte parity holds per-device/driver (no cross-vendor GPU guarantee); harness pins a reduced-scale pair plus a golden PNG hash regenerated only when rendering code changes intentionally.
 ---
 
 ## Milestone E — Pre-render data completion (commits `dbd64300..2da928cb`)

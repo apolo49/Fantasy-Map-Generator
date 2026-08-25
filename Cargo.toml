@@ -1,7 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/fmg-geom",
-                "crates/fmg-core", "crates/fmg-app"]
+                "crates/fmg-core", "crates/fmg-app",
+                "crates/fmg-render"]
 
 [workspace.package]
 version = "0.1.0"
