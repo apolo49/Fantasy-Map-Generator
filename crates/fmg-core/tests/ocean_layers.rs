@@ -59,11 +59,40 @@ fn province_poles_refine_to_member_cells() {
             "pole cell out of bounds"
         );
         assert_eq!(
-            pack.cells.province_ids[pole],
-            province.index,
+            pack.cells.province_ids[pole], province.index,
             "pole cell must belong to its own province"
         );
         checked += 1;
     }
     assert!(checked > 10, "too few provinces checked: {checked}");
+}
+#[test]
+fn notes_exist_and_use_isolated_stream() {
+    use fmg_core::app::App as A;
+    let build = || {
+        let mut a = A::default();
+        a.with_desired_cells(4_000);
+        a.with_seed([5_u8; 32]);
+        a.generate();
+        (
+            a.state.pack.cells.heights.clone(),
+            a.state.pack.notes.clone(),
+        )
+    };
+    let (heights_a, notes_a) = build();
+    let (heights_b, notes_b) = build();
+
+    // Deterministic per seed.
+    assert_eq!(heights_a, heights_b);
+    assert_eq!(notes_a, notes_b);
+    assert!(
+        notes_a.len() > 50,
+        "expected marker/capital notes, got {}",
+        notes_a.len()
+    );
+    assert!(
+        notes_a
+            .iter()
+            .all(|n| !n.id.is_empty() && !n.legend.is_empty())
+    );
 }

@@ -347,6 +347,17 @@ pub struct Province {
     pub color_index: u8,
 }
 
+/// A legend note attached to a map element (JS `notes` entries).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Note {
+    /// Stable id, e.g. `"marker7"` or `"burg3"`.
+    pub id: String,
+    /// Display title.
+    pub name: String,
+    /// Legend body text.
+    pub legend: String,
+}
+
 /// Military unit formation belonging to a state.
 #[derive(Debug, Clone, Default)]
 pub struct Regiment {

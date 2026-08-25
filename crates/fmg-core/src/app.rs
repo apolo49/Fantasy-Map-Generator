@@ -352,6 +352,10 @@ impl App {
         crate::modules::markers_generator::generate_markers(&mut self.state.pack, &mut self.rng);
         crate::modules::zones_generator::generate_zones(&mut self.state.pack, &mut self.rng);
 
+        // Notes on an isolated child stream: geometry digest unaffected.
+        let map_seed = self.state.seed;
+        crate::modules::notes::generate_notes(&mut self.state.pack, map_seed);
+
         info!(
             "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",
             started_pack.elapsed(),

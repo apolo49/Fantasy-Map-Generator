@@ -115,6 +115,9 @@ pub struct Pack {
 
     /// Land/sea routes between settlements (JS `pack.routes`).
     pub routes: Vec<crate::entities::Route>,
+
+    /// Legend notes keyed by element ids (JS `pack.notes`).
+    pub notes: Vec<crate::entities::Note>,
     /// Military formations.
     pub military: Vec<crate::entities::Regiment>,
     /// Point-of-interest markers.

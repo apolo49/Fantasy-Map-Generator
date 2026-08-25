@@ -15,6 +15,7 @@ pub mod markup_pack;
 pub mod military_generator;
 pub mod names;
 pub mod naming;
+pub mod notes;
 pub mod ocean_layers;
 pub mod provinces_generator;
 pub mod regraph;
