@@ -28,16 +28,16 @@ pub fn compute_chains(grid: &Grid, limits: &[i8]) -> Vec<(i8, Vec<Point>)> {
     let mut used = vec![false; points_n];
     let mut chains: Vec<(i8, Vec<Point>)> = Vec::new();
 
-    for cell in 0..points_n {
+    for (cell, used_cell) in used.iter_mut().enumerate() {
         let t = grid.cells.coast_distances[cell];
-        if t >= 0 || used[cell] || !limits.contains(&t) {
+        if t >= 0 || *used_cell || !limits.contains(&t) {
             continue;
         }
 
         let Some(start_vertex) = find_start(grid, cell, t) else {
             continue;
         };
-        used[cell] = true;
+        *used_cell = true;
 
         let predicate = |v: usize| -> bool {
             grid.vertices.member_cells.get(v).is_some_and(|members| {
