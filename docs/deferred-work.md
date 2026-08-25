@@ -7,7 +7,7 @@ Everything consciously left out of scope, where it belongs, and why.
 | Item | JS source | Notes |
 |---|---|---|
 | Route point-resampled polylines | `routes-generator.js getPoints/preparePointsArray` | Core stores ordered `cell_path`; geometry lives in future `fmg-geom` |
-~~Province/state poles of inaccessibility~~ UNBLOCKED by Phase 2: fmg-geom label.rs polylabel landed; wiring needs per-province outlines via connect_vertices
+~~Province/state poles of inaccessibility~~ DONE in Milestone E: refine_province_poles walks boundary rings and polylabels at precision 20
 | Zone hatched fills/colors, marker glyphs | zones/markers config `color`, `icon` emoji | Entities carry stable string keys only |
 | Burg x/y jitter offsets, edge-anchored port points | `specifyBurgs` | Positions derivable from cells; pixel-space work is renderer's |
 | State/province/burg colors & palettes | `assignColors` etc. | Renderer keys off stable ids |

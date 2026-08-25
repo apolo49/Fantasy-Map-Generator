@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: Phase 2 `fmg-geom` COMPLETE (JS-parity audited, ec9886a4/29559f8e). Next: wire province/state poles + ocean contours, or start Phase 3 rendering.
+> **Last updated**: **MILESTONE E COMPLETE** — ocean chains, color indices, label poles, notes subsystem. Phase 3 rendering now unblocked.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -586,3 +586,20 @@ assume 100k unless overridden. Restore or parameterize before Phase 3.
 
 ## Next phase decision
 Phase 3 rendering (fmg-render, wgpu) can now consume finished geometry.
+---
+
+## Milestone E — Pre-render data completion (commits `dbd64300..2da928cb`)
+
+| Step | Commit | Content |
+|---|---|---|
+| E0 | (folded) | desired_cell_count default restored to 100k; --cells overrides |
+| E2 | `dbd64300` | color_index on State/Province/Culture; greedy neighbor-safe assignment; provinces inherit; cultures round-robin |
+| E1 | `d5b56b2c` | modules/ocean_layers.rs: compute_chains(grid, limits) — band walk + relax filter + secure clip |
+| E3 | `952498d4` | refine_province_poles: boundary-ring walk -> polylabel(20) -> snap to member cell |
+| E4 | `17112d18` | Note entity + pack.notes; isolated child RNG ("notes" tag) so geometry digests unaffected; producers for 12 marker types + capitals |
+| E5 | `2da928cb` | ordinal/abbreviate utils with JS formula quirks preserved; resample divergence documented |
+
+**Verification**: full-scale determinism gate PASSED post-E (byte-identical
+100k digests). All suites green.
+
+**Phase 3 rendering is unblocked.**

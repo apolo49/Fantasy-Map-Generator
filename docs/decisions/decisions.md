@@ -84,3 +84,13 @@ D4 baseline: 2.58 s full pipeline at 100k cells (release, single thread),
 within the ≤3 s target. The debug-only "18 s depressions" figure did not
 reproduce in release; bucketed-queue rewrite and rayon fan-out are therefore
 deferred until profiling shows a real regression.
+## ADR-19 — Color indices and isolated note streams
+State/Province/Culture colors are stored as palette INDICES (`color_index:
+u8`), never CSS strings (extends ADR-10). Assignment is deterministic:
+states use greedy fewest-neighbor selection with lowest-index tie-break;
+provinces inherit their state index; cultures round-robin. JS's
+`getRandomColor()` fallback is intentionally replaced.
+
+Notes (`pack.notes`) generate on an ISOLATED child RNG stream
+(`child_seed(map_seed, "notes")`), so legend content can change without
+shifting geometry digests. The determinism harness enforces this.
