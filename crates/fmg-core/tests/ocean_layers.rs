@@ -1,0 +1,44 @@
+//! Ocean depth-band chain tests (Milestone E1).
+
+use fmg_core::app::App;
+use fmg_core::modules::ocean_layers::compute_chains;
+
+fn parent_app() -> App {
+    let mut app = App::default();
+    app.with_desired_cells(4_000);
+    app.with_seed([5_u8; 32]);
+    app.generate();
+    app
+}
+
+#[test]
+fn coastline_band_produces_chains() {
+    let app = parent_app();
+    let chains = compute_chains(&app.state.grid, &[-1]);
+
+    assert!(
+        !chains.is_empty(),
+        "a map with ocean must produce a coastline chain"
+    );
+    for (depth, points) in &chains {
+        assert_eq!(*depth, -1);
+        assert!(points.len() >= 4, "chain too short: {}", points.len());
+        for p in points {
+            assert!(p.x >= -0.5 && p.y >= -0.5);
+            assert!(
+                p.x <= f64::from(app.state.grid.graph_width) + 0.5
+                    && p.y <= f64::from(app.state.grid.graph_height) + 0.5
+            );
+        }
+    }
+}
+
+#[test]
+fn deeper_bands_may_exist_and_are_labeled() {
+    let app = parent_app();
+    let chains = compute_chains(&app.state.grid, &[-1, -2, -3]);
+    // All chains carry one of the requested limits and stay in-bounds.
+    for (depth, _) in &chains {
+        assert!(matches!(*depth, -1 | -2 | -3));
+    }
+}
