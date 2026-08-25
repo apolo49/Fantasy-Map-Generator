@@ -39,6 +39,6 @@ fn deeper_bands_may_exist_and_are_labeled() {
     let chains = compute_chains(&app.state.grid, &[-1, -2, -3]);
     // All chains carry one of the requested limits and stay in-bounds.
     for (depth, _) in &chains {
-        assert!(matches!(*depth, -1 | -2 | -3));
+        assert!((-3..=-1).contains(depth));
     }
 }
