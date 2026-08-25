@@ -57,6 +57,8 @@ pub struct Culture {
     pub center_cell: u32,
     /// Parent cultures this one descends from.
     pub origins: Vec<u32>,
+    /// Palette index assigned round-robin at creation (JS getColors).
+    pub color_index: u8,
 }
 
 /// A settlement: capital or town.
@@ -140,6 +142,8 @@ pub struct State {
     pub burgs_count: u32,
     /// Adjacent state ids (JS `neighbors` set from collectStatistics).
     pub neighbors: Vec<u32>,
+    /// Palette index from greedy neighbor-safe assignment (JS assignColors).
+    pub color_index: u8,
     /// State arms generated at creation (JS `createStates`).
     pub coa: Option<crate::modules::coa::Coa>,
 }
@@ -339,6 +343,8 @@ pub struct Province {
     pub population: f64,
     /// Arms derived from the founding burg or state (JS `p.coa`).
     pub coa: Option<crate::modules::coa::Coa>,
+    /// Derived shade key: state color mixed by ordinal (JS getMixedColor).
+    pub color_index: u8,
 }
 
 /// Military unit formation belonging to a state.

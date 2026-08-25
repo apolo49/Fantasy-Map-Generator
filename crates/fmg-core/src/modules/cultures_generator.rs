@@ -250,6 +250,7 @@ pub fn generate_cultures(
             index: (i + 1) as u32,
             name: archetype.name.to_string(),
             base: archetype.base,
+            color_index: (i % 8) as u8, // round-robin over the 8-culture palette
             culture_type,
             expansionism,
             center_cell: center_cell as u32,

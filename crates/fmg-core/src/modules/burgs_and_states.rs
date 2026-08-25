@@ -135,7 +135,8 @@ pub fn generate_burgs_and_states(
         collect_statistics(&mut pack.states, cells, burgs);
     }
 
-    // -- 9. Campaigns & wars (need area statistics, like JS) --
+    assign_state_colors(&mut pack.states);
+
     let mut campaign_names = crate::modules::names::NameGenerator::new();
     generate_campaigns(&mut pack.states, &mut campaign_names, rng, current_year);
     declare_wars(&mut pack.states, rng, current_year);
@@ -667,6 +668,31 @@ pub fn define_burg_features(pack: &mut Pack, rng: &mut StdRng) {
     }
 }
 
+/// Greedy palette assignment over the fixed 6-color scheme (JS
+/// `assignColors`): first index unused by any neighbor; if all six are
+/// taken, the index with the fewest neighbors claiming it. Deterministic
+/// fallback replaces JS `getRandomColor()`.
+fn assign_state_colors(states: &mut [State]) {
+    const PALETTE_LEN: u8 = 6;
+    for i in 1..states.len() {
+        let mut used_by_neighbors = [0_u8; 6];
+        for &neighbor in &states[i].neighbors {
+            let n = usize::try_from(neighbor).unwrap_or(usize::MAX);
+            if n < states.len() {
+                used_by_neighbors[states[n].color_index as usize % 6] += 1;
+            }
+        }
+        let chosen = (0..PALETTE_LEN)
+            .min_by_key(|&idx| {
+                (
+                    used_by_neighbors[idx as usize],
+                    idx, // deterministic tie-break: lowest index
+                )
+            })
+            .unwrap_or(0);
+        states[i].color_index = chosen;
+    }
+}
 /// Assign each burg its coat of arms derived from the state arms with
 /// kinship adjustments (JS emblem block of `specifyBurgs`).
 fn define_burg_coas(pack: &mut Pack, rng: &mut StdRng) {

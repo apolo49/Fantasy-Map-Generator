@@ -177,6 +177,7 @@ pub fn generate_provinces(
                 area: 0.0,
                 population: 0.0,
                 coa: Some(province_coa),
+                color_index: state.color_index,
             });
         }
     }
@@ -416,6 +417,7 @@ fn generate_wild_provinces(
                 area: 0.0,
                 population: 0.0,
                 coa: Some(wild_coa),
+                color_index: state.color_index,
             });
         }
     }
