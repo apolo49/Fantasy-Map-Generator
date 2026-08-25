@@ -54,10 +54,7 @@ fn province_poles_refine_to_member_cells() {
     let mut checked = 0;
     for province in pack.provinces.iter().skip(1) {
         let pole = province.pole_cell as usize;
-        assert!(
-            (pole as usize) < pack.cells.len(),
-            "pole cell out of bounds"
-        );
+        assert!(pole < pack.cells.len(), "pole cell out of bounds");
         assert_eq!(
             pack.cells.province_ids[pole], province.index,
             "pole cell must belong to its own province"

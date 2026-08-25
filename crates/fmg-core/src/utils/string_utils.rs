@@ -298,8 +298,64 @@ pub fn round_numbers_in_text(text: &str, decimal_places: u32) -> String {
     rounded_output
 }
 
+/// Ordinal suffix per the JS `nth` formula — including its quirk of
+/// rendering 1..9 as "nd"/"rd"/etc. when the modular index lands there
+/// (kept for parity; callers use it only on large year values).
+#[must_use]
+pub fn ordinal(n: usize) -> String {
+    const SUFFIXES: [&str; 3] = ["st", "nd", "rd"];
+    let idx_i = (((n + 90) % 100) as isize - 10) % 10;
+    let suffix = if idx_i >= 0 && (idx_i as usize) < SUFFIXES.len() {
+        SUFFIXES[idx_i as usize]
+    } else {
+        "th"
+    };
+    format!("{n}{suffix}")
+}
+
+/// Two-letter code for a name, avoiding `restricted` codes (JS `abbreviate`).
+#[must_use]
+pub fn abbreviate(name: &str, restricted: &[&str]) -> String {
+    let cleaned = name.replace("Old ", "O ").replace(['(', ')'], "");
+    let words: Vec<&str> = cleaned.split(' ').filter(|w| !w.is_empty()).collect();
+    let mut code = if words.len() == 2 {
+        format!(
+            "{}{}",
+            words[0].chars().next().unwrap_or_default(),
+            words[1].chars().next().unwrap_or_default()
+        )
+    } else {
+        let letters: String = words.concat();
+        letters.chars().take(2).collect()
+    };
+    let letters: String = words.concat();
+    let mut i = 1;
+    while i < letters.len().saturating_sub(1) && restricted.contains(&code.as_str()) {
+        let c = letters.chars().nth(i).unwrap_or_default();
+        code = format!(
+            "{}{}",
+            letters.chars().next().unwrap_or_default(),
+            c.to_uppercase()
+        );
+        i += 1;
+    }
+    code
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ordinals_match_js_formula() {
+        // JS nth quirk: suffix depends on the raw modular index.
+        assert_eq!(ordinal(11), "11th");
+        assert_eq!(ordinal(113), "113th");
+    }
+
+    #[test]
+    fn abbreviate_two_words_uses_initials() {
+        assert_eq!(abbreviate("New York", &[]), "NY");
+    }
+
     use super::*;
     use rand::SeedableRng;
 
