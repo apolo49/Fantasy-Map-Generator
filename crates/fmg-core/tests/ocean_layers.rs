@@ -42,3 +42,28 @@ fn deeper_bands_may_exist_and_are_labeled() {
         assert!((-3..=-1).contains(depth));
     }
 }
+
+#[test]
+fn province_poles_refine_to_member_cells() {
+    let mut app = App::default();
+    app.with_desired_cells(4_000);
+    app.with_seed([5_u8; 32]);
+    app.generate();
+
+    let pack = &app.state.pack;
+    let mut checked = 0;
+    for province in pack.provinces.iter().skip(1) {
+        let pole = province.pole_cell as usize;
+        assert!(
+            (pole as usize) < pack.cells.len(),
+            "pole cell out of bounds"
+        );
+        assert_eq!(
+            pack.cells.province_ids[pole],
+            province.index,
+            "pole cell must belong to its own province"
+        );
+        checked += 1;
+    }
+    assert!(checked > 10, "too few provinces checked: {checked}");
+}

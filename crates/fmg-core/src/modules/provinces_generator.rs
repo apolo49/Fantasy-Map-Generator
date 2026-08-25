@@ -423,7 +423,112 @@ fn generate_wild_provinces(
     }
 }
 
-/// Grow one wild province from `center` into unassigned cells of its state.
+/// Refine each province's `pole_cell` to the pole of inaccessibility of its
+/// outline (JS `Provinces.getPoles` + `getPolesOfInaccessibility`).
+///
+/// Boundary vertices are those shared by cells inside and outside the same
+/// province; walking their adjacency traces the outline ring. Rings smaller
+/// than three points are skipped; tiny provinces keep their anchor burg.
+pub fn refine_province_poles(pack: &mut Pack) {
+    let vertex_count = pack.vertices.coordinates.len();
+    let ids = pack.cells.province_ids.clone();
+
+    let is_boundary = |v: usize| -> bool {
+        let Some(members) = pack.vertices.member_cells.get(v) else {
+            return false;
+        };
+        let mut inside = 0_usize;
+        let mut outside = 0_usize;
+        for &cell in members {
+            if (cell as usize) < ids.len() && ids[cell as usize] != 0 {
+                inside += 1;
+            } else {
+                outside += 1;
+            }
+        }
+        inside > 0 && outside > 0
+    };
+
+    let mut visited = vec![false; vertex_count];
+    let mut pole_cells: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
+
+    for v0 in 0..vertex_count {
+        if visited[v0] || !is_boundary(v0) {
+            continue;
+        }
+
+        // Ordered walk around this boundary ring.
+        let mut ring: Vec<usize> = Vec::new();
+        let mut previous: Option<usize> = None;
+        let mut current = v0;
+        loop {
+            visited[current] = true;
+            ring.push(current);
+            let next = pack.vertices.neighboring_vertices[current]
+                .iter()
+                .map(|&nv| nv as usize)
+                .find(|&nv| Some(nv) != previous && is_boundary(nv));
+            match next {
+                Some(nv) => {
+                    previous = Some(current);
+                    current = nv;
+                    if current == v0 || ring.len() > vertex_count {
+                        break;
+                    }
+                }
+                None => break,
+            }
+        }
+        if ring.len() < 3 {
+            continue;
+        }
+
+        // Majority province for this ring.
+        let mut counts: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+        for &v in &ring {
+            for &cell in &pack.vertices.member_cells[v] {
+                let pid = ids.get(cell as usize).copied().unwrap_or(0);
+                if pid != 0 {
+                    *counts.entry(pid).or_insert(0) += 1;
+                }
+            }
+        }
+        let Some((province_id, _count)) = counts.iter().max_by_key(|(_, count)| *count) else {
+            continue;
+        };
+        let province_id = *province_id;
+
+        let ring_points: Vec<fmg_geom::Point> = ring
+            .iter()
+            .map(|&v| pack.vertices.coordinates[v].clone())
+            .collect();
+        let (pole, _) = fmg_geom::label::pole_of_inaccessibility_multi(&[ring_points], 20.0);
+
+        // Snap: nearest member-cell center of this province.
+        let mut best: Option<(f64, u32)> = None;
+        for cell in 0..pack.cells.len() {
+            if pack.cells.province_ids[cell] != province_id {
+                continue;
+            }
+            let c = &pack.cells.center_points[cell];
+            let d = (c.x - pole.x) * (c.x - pole.x) + (c.y - pole.y) * (c.y - pole.y);
+            if best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, cell as u32));
+            }
+        }
+        if let Some((_, cell)) = best {
+            pole_cells.insert(province_id, cell);
+        }
+    }
+
+    for province in pack.provinces.iter_mut().skip(1) {
+        if let Some(&cell) = pole_cells.get(&province.index) {
+            province.pole_cell = cell;
+        }
+    }
+}
+
+/// Grow one wild province from `center` into unassigned cells of its state./// Grow one wild province from `center` into unassigned cells of its state.
 ///
 /// Cost bands favor own-state land (3) over foreign land (20) and coastal
 /// water (10) over deep ocean (30), letting island chains coalesce.
