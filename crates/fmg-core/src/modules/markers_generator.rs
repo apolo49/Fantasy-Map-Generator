@@ -75,17 +75,17 @@ fn candidates_for(pack: &Pack, rule: &str) -> Vec<usize> {
             .count()
     };
     let mean_flux: f32 = {
-        let fluxes: Vec<f32> = pack
+        let vals: Vec<f32> = pack
             .cells
             .river_fluxes
             .iter()
             .copied()
-            .filter(|f| *f > 0.0)
+            .filter(|&f| f > 0.0)
             .collect();
-        if fluxes.is_empty() {
+        if vals.is_empty() {
             0.0
         } else {
-            fluxes.iter().sum::<f32>() / fluxes.len() as f32
+            vals.iter().sum::<f32>() / vals.len() as f32
         }
     };
 

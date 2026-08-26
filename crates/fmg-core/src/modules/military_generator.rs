@@ -210,14 +210,13 @@ pub fn generate_military(
         let alert = alerts[si];
         let si_i32 = i32::try_from(si).unwrap_or(i16::MAX as i32);
 
-        for cell in 0..pack.cells.len() {
-            if pack.cells.state_ids[cell] != si as i16 {
-                continue;
-            }
+        let owned_cells: Vec<usize> = (0..pack.cells.len())
+            .filter(|&c| {
+                pack.cells.state_ids[c] == si as i16 && pack.cells.rural_population[c] > 0.0
+            })
+            .collect();
+        for &cell in &owned_cells {
             let rural_pop = f64::from(pack.cells.rural_population[cell]);
-            if rural_pop <= 0.0 {
-                continue;
-            }
 
             let biome = pack.cells.biome_ids[cell];
             let culture = pack.cells.culture_ids[cell];

@@ -86,6 +86,10 @@ pub fn generate_routes(pack: &mut Pack, grid: &Grid) {
         }
     }
 
+    let cell_count = pack.cells.len();
+    let mut path_from: Vec<usize> = vec![usize::MAX; cell_count];
+    let mut path_cost: Vec<f64> = vec![f64::INFINITY; cell_count];
+
     let mut connections: HashSet<(u32, u32)> = HashSet::new();
     let mut routes: Vec<Route> = vec![Route::default()]; // index 0 unused
 
@@ -94,7 +98,16 @@ pub fn generate_routes(pack: &mut Pack, grid: &Grid) {
         for (from, to) in urquhart_edges(pack, capital_ids) {
             let start = pack.burgs[from].cell as usize;
             let exit = pack.burgs[to].cell as usize;
-            let Some(path) = find_path(pack, grid, &connections, start, exit, false) else {
+            let Some(path) = find_path(
+                pack,
+                grid,
+                &connections,
+                start,
+                exit,
+                false,
+                &mut path_from,
+                &mut path_cost,
+            ) else {
                 continue;
             };
             for segment in split_segments(&path, &connections) {
@@ -115,7 +128,16 @@ pub fn generate_routes(pack: &mut Pack, grid: &Grid) {
         for (from, to) in urquhart_edges(pack, burg_ids) {
             let start = pack.burgs[from].cell as usize;
             let exit = pack.burgs[to].cell as usize;
-            let Some(path) = find_path(pack, grid, &connections, start, exit, false) else {
+            let Some(path) = find_path(
+                pack,
+                grid,
+                &connections,
+                start,
+                exit,
+                false,
+                &mut path_from,
+                &mut path_cost,
+            ) else {
                 continue;
             };
             for segment in split_segments(&path, &connections) {
@@ -137,7 +159,16 @@ pub fn generate_routes(pack: &mut Pack, grid: &Grid) {
             let start = pack.burgs[from].cell as usize;
             let exit = pack.burgs[to].cell as usize;
             let feature_id = pack.burgs[from].port;
-            let Some(path) = find_path(pack, grid, &connections, start, exit, true) else {
+            let Some(path) = find_path(
+                pack,
+                grid,
+                &connections,
+                start,
+                exit,
+                true,
+                &mut path_from,
+                &mut path_cost,
+            ) else {
                 continue;
             };
             for segment in split_segments(&path, &connections) {
@@ -223,6 +254,7 @@ fn urquhart_edges(pack: &Pack, burg_ids: &[u32]) -> Vec<(usize, usize)> {
 
 /// Dijkstra over pack-cell adjacency with land/water cost rules
 /// (JS `findPath` + `createCostEvaluator`). Early-exits into `exit`.
+#[allow(clippy::too_many_arguments)]
 fn find_path(
     pack: &Pack,
     grid: &Grid,
@@ -230,14 +262,15 @@ fn find_path(
     start: usize,
     exit: usize,
     is_water: bool,
+    from: &mut [usize],
+    best_cost: &mut [f64],
 ) -> Option<Vec<usize>> {
     if start == exit {
         return None;
     }
 
-    let cell_count = pack.cells.len();
-    let mut from = vec![usize::MAX; cell_count];
-    let mut best_cost = vec![f64::INFINITY; cell_count];
+    from.iter_mut().for_each(|v| *v = usize::MAX);
+    best_cost.iter_mut().for_each(|v| *v = f64::INFINITY);
 
     let mut heap = BinaryHeap::new();
     heap.push(QueueEntry {
@@ -255,7 +288,7 @@ fn find_path(
             let next = neighbor_id as usize;
             if next == exit {
                 from[next] = current;
-                return Some(restore_path(next, start, &from));
+                return Some(restore_path(next, start, from));
             }
 
             let step = if is_water {
