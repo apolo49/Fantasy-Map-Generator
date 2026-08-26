@@ -309,6 +309,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "delaunator",
+ "fmg-core",
  "image",
  "log",
  "lyon_tessellation",

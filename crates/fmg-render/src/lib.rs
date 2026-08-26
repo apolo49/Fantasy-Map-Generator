@@ -8,10 +8,12 @@ use log::warn;
 use wgpu::util::DeviceExt;
 
 pub mod scene;
+pub mod terrain;
 
 use bytemuck::{Pod, Zeroable};
 use delaunator::Point;
 pub use scene::{DrawOp, Layer, Scene};
+pub use terrain::height_color;
 
 /// Interleaved position+color vertex fed to the flat-color pipeline.
 #[repr(C)]

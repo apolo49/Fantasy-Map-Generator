@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+fmg-core = { path = "../fmg-core" }
 log = "0.4"
 delaunator = "1.0"
 lyon_tessellation = "1"
