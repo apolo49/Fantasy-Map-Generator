@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-wgpu = "24"
+log = "0.4"
+delaunator = "1.0"
+lyon_tessellation = "1"
+wgpu = { version = "24", features = ["wgsl"] }
+wgpu-types = "24"
 pollster = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 bytemuck = "1"
