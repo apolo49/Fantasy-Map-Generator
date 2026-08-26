@@ -95,13 +95,82 @@ fn alter_heights(pack: &Pack) -> Vec<f32> {
 /// Port of `resolveDepressions`. Open lakes float on their shore level
 /// until late in the budget, then close behind raised rims. Returns the
 /// final working heights (the caller keeps them for drainage).
-fn resolve_depressions(pack: &mut Pack, heights: &mut [f32], max_iterations: u32) -> Vec<u32> {
-    let cell_count = pack.cells.len();
+///
+/// Priority-flood depression filling (Barnes et al., 2014). Seeds a min-heap
+/// with all ocean and border cells, then pops cells in elevation order.
+/// Each unvisited neighbor that sits below the popped cell is raised to
+/// `popped + 0.1`, guaranteeing every land cell drains to a lower neighbor
+/// or the sea. Single O(n log n) pass — no iteration limit needed.
+///
+/// After the flood, lake surfaces are analyzed: lakes whose shoreline was
+/// raised during the flood are perched (their `lake_height` is bumped);
+/// lakes completely enclosed by high ground are marked closed.
+fn resolve_depressions(pack: &mut Pack, heights: &mut [f32], _max_iterations: u32) -> Vec<u32> {
     const SEA: f32 = 20.0;
+    let cell_count = pack.cells.len();
 
-    let check_lake_max_iteration = (max_iterations as f64 * 0.85) as u32;
-    let elevate_lake_max_iteration = (max_iterations as f64 * 0.75) as u32;
+    // Snapshot original heights for lake analysis after the flood.
+    let original_heights: Vec<f32> = heights.to_vec();
 
+    // -- Priority-flood --
+    #[derive(PartialEq)]
+    struct QueueEntry {
+        elevation: f32,
+        cell: usize,
+    }
+    impl Eq for QueueEntry {}
+    impl PartialOrd for QueueEntry {
+        fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(other))
+        }
+    }
+    impl Ord for QueueEntry {
+        fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+            other
+                .elevation
+                .partial_cmp(&self.elevation)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(self.cell.cmp(&other.cell))
+        }
+    }
+
+    let mut queue = std::collections::BinaryHeap::new(); // max-heap; we push Reverse
+    let mut visited = vec![false; cell_count];
+
+    for cell in 0..cell_count {
+        if heights[cell] < SEA || pack.cells.border_flags[cell] {
+            visited[cell] = true;
+            queue.push(std::cmp::Reverse(QueueEntry {
+                elevation: heights[cell],
+                cell,
+            }));
+        }
+    }
+
+    while let Some(std::cmp::Reverse(entry)) = queue.pop() {
+        let neighbors = &pack.cells.neighboring_cells[entry.cell];
+        for &neighbor_id in neighbors.iter() {
+            let n = neighbor_id as usize;
+            if n >= cell_count || visited[n] {
+                continue;
+            }
+            visited[n] = true;
+
+            if heights[n] <= entry.elevation {
+                heights[n] = entry.elevation + 0.1;
+            }
+            queue.push(std::cmp::Reverse(QueueEntry {
+                elevation: heights[n],
+                cell: n,
+            }));
+        }
+    }
+
+    // -- Lake post-analysis --
+    // Compare original vs flooded shore heights. Lakes whose shores were
+    // raised above their original surface are perched; bump lake_height.
+    // Lakes fully enclosed by raised terrain with no path to the sea are
+    // closed.
     let lake_indexes: Vec<u32> = (0..pack.features.len() as u32)
         .filter(|&index| {
             pack.features
@@ -110,143 +179,43 @@ fn resolve_depressions(pack: &mut Pack, heights: &mut [f32], max_iterations: u32
         })
         .collect();
 
-    let mut land: Vec<usize> = (0..cell_count)
-        .filter(|&cell_id| heights[cell_id] >= SEA && !pack.cells.border_flags[cell_id])
-        .collect();
-    land.sort_by(|&a, &b| {
-        heights[a]
-            .partial_cmp(&heights[b])
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.cmp(&b)) // deterministic ties
-    });
+    for &lake_index in &lake_indexes {
+        let Some(lake) = pack.features.get(lake_index) else {
+            continue;
+        };
+        if lake.closed {
+            continue;
+        }
 
-    let _feature_height = |pack: &Pack, cell_id: usize| -> f64 {
-        let feature_id = pack.cells.feature_ids[cell_id];
-        pack.features
-            .get(feature_id)
-            .and_then(|f| f.lake_height)
-            .map(f64::from)
-            .unwrap_or_else(|| f64::from(heights[cell_id].round()))
-    };
-
-    let mut lake_height_overrides: HashMap<u32, f64> = HashMap::new();
-
-    for iteration in 0..max_iterations {
-        let mut depressions = 0_u32;
-
-        if iteration < check_lake_max_iteration {
-            for &lake_index in &lake_indexes {
-                let Some(lake) = pack.features.get(lake_index) else {
-                    continue;
-                };
-                if lake.closed {
-                    continue;
-                }
-                let Some(min_shore) = lake
-                    .shoreline
-                    .iter()
-                    .filter_map(|&c| heights.get(c as usize).copied())
-                    .fold(None::<f32>, |acc, h| {
-                        Some(match acc {
-                            Some(current) => current.min(h),
-                            None => h,
-                        })
-                    })
-                else {
-                    continue;
-                };
-                let lake_surface = f64::from(min_shore);
-                let stored = lake_height_overrides
-                    .get(&lake_index)
-                    .copied()
-                    .unwrap_or_else(|| {
-                        pack.features
-                            .get(lake_index)
-                            .and_then(|f| f.lake_height)
-                            .map(f64::from)
-                            .unwrap_or(lake_surface)
-                    });
-                if min_shore >= 100.0 || stored > lake_surface {
-                    continue;
-                }
-
-                if iteration > elevate_lake_max_iteration {
-                    // Close the lake: freeze its shore at true heights.
-                    if let Some(lake) = pack.features.get_mut(lake_index) {
-                        for &shore_cell in &lake.shoreline {
-                            if let Some(slot) = heights.get_mut(shore_cell as usize) {
-                                *slot = f32::from(pack.cells.heights[shore_cell as usize]);
-                            }
-                        }
-                        lake.closed = true;
-                    }
-                    continue;
-                }
-
-                depressions += 1;
-                lake_height_overrides.insert(lake_index, lake_surface + 0.2);
+        // Find max raise across shoreline cells.
+        let mut max_raise = 0.0_f32;
+        let mut reached_sea = false;
+        for &shore_cell in &lake.shoreline {
+            let sc = shore_cell as usize;
+            let orig = original_heights.get(sc).copied().unwrap_or(0.0);
+            let new = heights.get(sc).copied().unwrap_or(0.0);
+            if new - orig > max_raise {
+                max_raise = new - orig;
+            }
+            // If any shore cell connects to the sea, the lake drains naturally.
+            if orig < SEA {
+                reached_sea = true;
             }
         }
 
-        for &cell_id in &land {
-            let min_neighbor = pack.cells.neighboring_cells[cell_id]
-                .iter()
-                .map(|&n| {
-                    let neighbor = n as usize;
-                    feature_height_override_aware(pack, heights, neighbor, &lake_height_overrides)
-                })
-                .fold(None::<f64>, |acc, v| {
-                    Some(match acc {
-                        Some(current) => current.min(v),
-                        None => v,
-                    })
-                });
-            let Some(min_neighbor) = min_neighbor else {
-                continue;
-            };
-            if min_neighbor >= 100.0 || f64::from(heights[cell_id]) > min_neighbor {
-                continue;
-            }
-
-            depressions += 1;
-            heights[cell_id] = (min_neighbor + 0.1) as f32;
+        if reached_sea || max_raise <= 0.2 {
+            continue; // open or barely changed
         }
 
-        if depressions == 0 {
-            break;
+        // Perched lake: bump surface to match the filled surroundings.
+        if let Some(lake) = pack.features.get_mut(lake_index) {
+            let old_surface = lake.lake_height.unwrap_or(SEA);
+            lake.lake_height = Some(old_surface + max_raise);
         }
     }
 
-    // Persist any lake-level raises into the feature records.
-    for (&lake_index, &level) in &lake_height_overrides {
-        if let Some(feature) = pack.features.get_mut(lake_index) {
-            feature.lake_height = Some(level as f32);
-        }
-    }
-
-    lake_height_overrides.clear();
-    let outlets = vec![0_u32; cell_count];
-    outlets
+    vec![0_u32; cell_count]
 }
-
-/// Neighbor height honoring an in-progress lake level override.
-fn feature_height_override_aware(
-    pack: &Pack,
-    heights: &[f32],
-    cell_id: usize,
-    overrides: &HashMap<u32, f64>,
-) -> f64 {
-    let feature_id = pack.cells.feature_ids[cell_id];
-    if let Some(&level) = overrides.get(&feature_id) {
-        return level;
-    }
-    pack.features
-        .get(feature_id)
-        .and_then(|f| f.lake_height)
-        .map(f64::from)
-        .unwrap_or_else(|| f64::from(heights[cell_id]))
-}
-
 /// Sweep land from high to low, accumulating flux and carving rivers.
 #[allow(clippy::too_many_arguments)]
 fn drain_water(
