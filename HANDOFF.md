@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: Phase 3 rendering complete + Pack/Cultural perf optimization (Pack 839->116ms, Cultural 1250->387ms).
+> **Last updated**: Phase 3 rendering complete + Pack/Cultural perf optimization + A* pathfinding. Phase 4 (fmg-ui) initiated.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -51,15 +51,20 @@ crates/
         river_generator.rs → full hydrology pipeline
         voronoi.rs      → Delaunay-based Voronoi construction
       utils/
+        astar.rs        → A* search (port of pathfinding crate, in-house)
         array_utils.rs  → unique_preserving_order
         common_utils.rs → squared_distance, nearest_segment_index
         number_utils.rs → round_to, normalized, interpolate
         probability_utils.rs → chance, gauss_clamped, parse_range_spec etc.
         string_utils.rs → capitalize_first, split_into_two_balanced
         unit_utils.rs   → TemperatureScale enum, format_si_count, parse_metric_count
+  fmg-geom/             → drawing-preparation geometry (clip, simplify, label, contour)
+  fmg-render/           → wgpu offscreen renderer (Scene model, lyon tessellation)
+  fmg-ui/               → egui-based interactive UI (Phase 4)
   fmg-app/              → binary entry point (thin main.rs)
 tools/
   generate_name_bases.ps1  → extracts name bases verbatim from JS source
+  generate_coa_tables.ps1  → extracts heraldry tables for COA generation
 modules/, utils/, main.js  → original JavaScript source (reference only)
 ```
 
@@ -239,10 +244,12 @@ full religion/meaning wordlists (names-data pass), notes/legends
 
 ## Current State (as of last session end)
 
-- **138 tests passing**, clippy `-D warnings` clean, fmt clean
-- **End-to-end cultural layer verified**: 12 cultures, 15 states, 5605 burgs,
-  1437 provinces in ~0.9s release on default seed
-- Terrain baseline still holds: 63k pack cells at 100k grid, ~1.67s release
+- **154 tests passing**, clippy `-D warnings` clean, fmt clean
+- **End-to-end cultural layer verified**: 12 cultures, 15 states, 3526 burgs,
+  1053 provinces in ~0.4s release on default seed
+- **Pack optimization**: 839ms -> 102ms (7.3x speedup via priority-flood)
+- **Cultural optimization**: 1250ms -> 384ms (3.3x via buffer reuse + pre-filter)
+- **A* pathfinding**: reference astar.rs ported to `utils/astar.rs`, wired into routes_generator
 - **Entity structs defined** in `entities.rs`: Culture, Burg, State, Province,
   Religion, Regiment, Marker, Zone, Route, DiplomacyRelation, CultureType,
   FeatureGroup
@@ -354,25 +361,45 @@ Tests: named rivers/lakes non-empty post-pass.
 
 ---
 
-### ○ PENDING — Phase 2: Geometry Crate (fmg-geom)
+### ✅ Phase 2 — Geometry Crate (fmg-geom) COMPLETE
 
-New dependency crate for drawing-preparation geometry that operates ON core
-data but isn't simulation logic:
-- Contour tracing (ocean-layer depth bands)
-- Generalized Sutherland–Hodgman polygon clipping
-- Douglas-Peucker line simplification
-- Label placement (pole-of-inaccessibility)
+New workspace member `crates/fmg-geom`: drawing-preparation geometry on
+delaunator::Point, no simulation logic. Modules: clip.rs, area.rs,
+simplify.rs, label.rs, contour.rs. features.rs delegates to fmg-geom.
 
----
-
-### ○ PENDING — Phase 3: Rendering (fmg-render, WebGPU/Vulkan)
+### ✅ Phase 3 — Rendering (fmg-render, wgpu) COMPLETE
 
 Terrain mesh, water bodies, borders, labels, icons, COA rendering, PNG export.
-Keys visual tables off entity ids (biome_id→colour, state_id→palette, etc.).
+Offscreen-first wgpu renderer with Scene/Layer/DrawOp model, lyon tessellation.
+All 154 tests green. Deferred items (text, COA, chrome) land in Phase 4.
 
-### ○ PENDING — Phase 4: UI (egui over wgpu)
+### ◐ IN PROGRESS — Phase 4: UI (fmg-ui, egui over wgpu)
 
-All editors, overview dialogs, tools, options dialog, hotkeys.
+**Architecture**: `fmg-app -> fmg-ui -> fmg-render -> fmg-core`
+
+New crate `crates/fmg-ui`: owns winit event loop, egui context, map viewport.
+Renders map via fmg-render's offscreen Renderer, uploads RgbaImage as egui
+texture, displays in viewport area with pan/zoom. egui panels overlay on top.
+fmg-app manages generation thread; fmg-ui receives completed App.
+
+| Step | Content | Status |
+|---|---|---|
+| P4-S1 | Crate skeleton + workspace wiring + Cargo.toml | pending |
+| P4-S2 | lib.rs: winit event loop + egui setup + wgpu surface | pending |
+| P4-S3 | viewport.rs: pan/zoom camera + cursor cell pick + texture display | pending |
+| P4-S4 | panels/menu_bar.rs: File/Edit/View/Help menus | pending |
+| P4-S5 | panels/status_bar.rs: cursor info, zoom, map stats | pending |
+| P4-S6 | panels/layer_panel.rs: layer visibility toggles | pending |
+| P4-S7 | input.rs: hotkeys + keyboard/mouse mapping | pending |
+| P4-S8 | fmg-app integration: --window flag, pass App to fmg-ui::run() | pending |
+
+**Deferred to later in Phase 4:**
+- P4-R4: Glyph atlas + text rendering (ab_glyph)
+- P4-R5: COA emblem textures (heraldry data exists in core)
+- P4-R6: Scalebar, compass rose, legend chrome
+- P4-R7: Generation options dialog (modal egui)
+- P4-R8: Entity editors (culture/state/province/religion/burg/military/zone/marker)
+- P4-R9: Tool modes (terrain brush, river editing, border drag, burg placement)
 
 ### ○ PENDING — Phase 5: Persistence
 
@@ -448,12 +475,12 @@ Cloud sync (Dropbox). Auto-update checking.
 
 ## How to Continue
 
-1. Run `cargo test` to verify baseline (should be ~120 tests green)
+1. Run `cargo test` to verify baseline (should be ~154 tests green)
 2. Check `git log --oneline` for context
-3. Start executing C0 (rank_cells) following the plan above
+3. Start executing P4-S1 (create fmg-ui crate skeleton) following the plan above
 4. After each step: `cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test`
 5. Commit after each step with descriptive message
-6. When Milestone C is done, proceed to Milestone D
+6. When Phase 4 core (S1-S8) is done, proceed to deferred features (R4-R10)
 
 ---
 
