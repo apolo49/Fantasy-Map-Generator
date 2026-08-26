@@ -225,6 +225,8 @@ impl Renderer {
                         width,
                         color,
                     } => (points, *color, Some(*width)),
+                    // Text glyphs require a font atlas; skipped in GPU pass.
+                    DrawOp::Text { .. } => continue,
                 };
                 if points.len() < 3 && stroke_width.is_none() {
                     continue;

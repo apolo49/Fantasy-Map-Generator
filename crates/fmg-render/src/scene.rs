@@ -17,6 +17,15 @@ pub enum DrawOp {
         width: f32,
         color: [u8; 4],
     },
+    /// Text label placeholder: position, content, size. Glyph rasterization
+    /// is a Phase 4 concern.
+    Text {
+        x: f64,
+        y: f64,
+        content: String,
+        size: f32,
+        color: [u8; 4],
+    },
 }
 
 /// A named group of ops (z-order bucket, mirroring JS SVG groups).
@@ -51,6 +60,17 @@ impl Layer {
         self.ops.push(DrawOp::Stroke {
             points: points.to_vec(),
             width,
+            color,
+        });
+    }
+
+    /// Push a text label at a position.
+    pub fn text(&mut self, x: f64, y: f64, content: &str, size: f32, color: [u8; 4]) {
+        self.ops.push(DrawOp::Text {
+            x,
+            y,
+            content: content.to_string(),
+            size,
             color,
         });
     }

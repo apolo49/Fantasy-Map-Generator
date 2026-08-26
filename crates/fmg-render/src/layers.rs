@@ -159,6 +159,18 @@ pub fn build_map_scene(grid: &fmg_core::graph::Grid, pack: &fmg_core::pack::Pack
         }
     }
 
+    // -- State labels (position only; glyphs rendered by Phase 4) --
+    {
+        let labels = scene.layer("labels");
+        for state in pack.states.iter().skip(1) {
+            if state.center_cell as usize >= pack.cells.len() {
+                continue;
+            }
+            let point = &pack.cells.center_points[state.center_cell as usize];
+            labels.text(point.x, point.y, &state.full_name, 14.0, [40, 30, 20, 200]);
+        }
+    }
+
     // -- Burgs (dots at burg cells) --
     {
         let burg_icons = scene.layer("burgIcons");
