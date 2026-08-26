@@ -119,15 +119,17 @@ fn build_pack_voronoi(
     let polygon_areas: Vec<u16> = (0..interior_count)
         .map(|cell_id| {
             let vertices = &voronoi.cells.corner_vertices[cell_id];
-            let poly: Vec<&Point> = vertices
-                .iter()
-                .filter_map(|&v| voronoi.vertices.coordinates.get(v as usize))
-                .collect();
+            let n = vertices.len();
             let mut area = 0.0_f64;
-            let n = poly.len();
             for i in 0..n {
-                let j = (i + 1) % n;
-                area += poly[i].x * poly[j].y - poly[j].x * poly[i].y;
+                let vi = vertices[i] as usize;
+                let vj = vertices[(i + 1) % n] as usize;
+                if let (Some(a), Some(b)) = (
+                    voronoi.vertices.coordinates.get(vi),
+                    voronoi.vertices.coordinates.get(vj),
+                ) {
+                    area += a.x * b.y - b.x * a.y;
+                }
             }
             ((area / 2.0).abs().min(f64::from(u16::MAX))) as u16
         })
