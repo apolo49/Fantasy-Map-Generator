@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: Phase 3 rendering core COMPLETE (R1-R8). Remaining: R9 COA emblems + chrome (low), R10 determinism policy.
+> **Last updated**: **PHASE 3 RENDERING COMPLETE** — wgpu offscreen renderer with all core visual layers, PNG export, determinism verified.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -647,3 +647,23 @@ guaranteed. Golden PNG hashes regenerated only on intentional changes.
 - lyon_tessellation converts paths to triangles; single draw_indexed call
 - sRGB-to-linear conversion applied to all colors matching UnormSrgb target
 - DrawOp::Text carries placement data; glyph rasterization deferred to Phase 4
+---
+
+## Phase 3 Completion Notes
+
+**PNG export**: `Renderer::encode_png(&RgbaImage) -> Vec<u8>` produces
+standard PNG bytes from any rendered frame.
+
+**Determinism**: same-device, same-seed renders produce byte-identical
+frames (verified by `same_seed_same_scene_deterministic` test).
+Cross-vendor GPU parity is NOT guaranteed; golden hashes are per-device.
+
+### Deferred to Phase 4 (UI)
+- Glyph atlas / text rendering (`DrawOp::Text` carries placement data)
+- COA emblem textures (heraldry data exists in core, needs rasterizer)
+- Scalebar / compass rose / legend chrome
+- Interactive windowed mode (wgpu surface + swap chain)
+
+### Remaining low-priority items
+- Relief texture icons on terrain (JS draw-relief-icons.js)
+- Temperature/precipitation overlay layers (data exists in grid.climate)

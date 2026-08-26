@@ -413,6 +413,16 @@ impl Renderer {
         self.readback_rgba8(&target)
     }
 
+    /// Encode an RGBA8 frame as PNG bytes.
+    #[must_use]
+    pub fn encode_png(frame: &RgbaImage) -> Vec<u8> {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        frame
+            .write_to(&mut buf, image::ImageFormat::Png)
+            .expect("PNG encoding cannot fail for in-memory data");
+        buf.into_inner()
+    }
+
     /// Copy an RGBA8 texture into a tightly-packed CPU buffer.
     fn readback_rgba8(&self, texture: &wgpu::Texture) -> RgbaImage {
         let bytes_per_pixel = 4_u32;

@@ -75,3 +75,56 @@ fn empty_scene_renders_transparent() {
         assert_eq!(p.0[3], 0, "expected fully transparent");
     }
 }
+
+#[test]
+fn png_export_produces_valid_header() {
+    let renderer = Renderer::new_offscreen(32, 32);
+    let mut scene = Scene::default();
+    {
+        let bg = scene.layer("bg");
+        bg.fill(
+            &[
+                delaunator::Point { x: 0.0, y: 0.0 },
+                delaunator::Point { x: 32.0, y: 0.0 },
+                delaunator::Point { x: 32.0, y: 32.0 },
+                delaunator::Point { x: 0.0, y: 32.0 },
+            ],
+            [100, 150, 200, 255],
+        );
+    }
+    let frame = renderer.render_scene(&scene);
+    let png_bytes = fmg_render::Renderer::encode_png(&frame);
+
+    // PNG magic number.
+    assert_eq!(
+        &png_bytes[..8],
+        &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
+    );
+    assert!(png_bytes.len() > 100, "PNG too small for a 32x32 frame");
+}
+
+#[test]
+fn same_seed_same_scene_deterministic() {
+    // Two identical scenes rendered on the same renderer must produce
+    // byte-identical frames (same-device determinism policy).
+    let renderer = Renderer::new_offscreen(64, 48);
+    let make_scene = || {
+        let mut scene = Scene::default();
+        {
+            let bg = scene.layer("bg");
+            bg.fill(
+                &[
+                    delaunator::Point { x: 0.0, y: 0.0 },
+                    delaunator::Point { x: 64.0, y: 0.0 },
+                    delaunator::Point { x: 64.0, y: 48.0 },
+                    delaunator::Point { x: 0.0, y: 48.0 },
+                ],
+                [200, 220, 240, 255],
+            );
+        }
+        scene
+    };
+    let frame_a = renderer.render_scene(&make_scene());
+    let frame_b = renderer.render_scene(&make_scene());
+    assert_eq!(frame_a.into_raw(), frame_b.into_raw());
+}

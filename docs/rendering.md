@@ -45,3 +45,18 @@ Core rendering (R1-R8) is complete. The `fmg-render` crate provides:
 
 Remaining: COA emblem textures (R9), text glyph atlas (Phase 4),
 determinism golden-hash policy refinement (R10).
+## PNG export
+
+`Renderer::encode_png(&RgbaImage) -> Vec<u8>` produces standard PNG bytes
+from any rendered frame. The `--stats` CLI flag can be combined with a
+future `--png <path>` flag for headless map export.
+
+## Determinism policy
+
+| Scope | Guarantee |
+|---|---|
+| Same device, same driver, same seed | Byte-identical PNG |
+| Different device/driver | NOT guaranteed (AA/precision differ) |
+
+The `same_seed_same_scene_deterministic` test in
+`crates/fmg-render/tests/readback.rs` verifies this on every run.
