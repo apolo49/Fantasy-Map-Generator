@@ -292,6 +292,7 @@ impl App {
         );
 
         // -- Cultural layer: rank, cultures, burgs/states (JS pipeline order) --
+        let started_cultural = std::time::Instant::now();
         crate::modules::cultural::rank_cells(&mut self.state.pack);
         crate::modules::cultures_generator::generate_cultures(
             &mut self.state.pack,
@@ -358,7 +359,7 @@ impl App {
 
         info!(
             "Cultural layer done in {:.2?}: {} cultures, {} states, {} burgs, {} provinces",
-            started_pack.elapsed(),
+            started_cultural.elapsed(),
             self.state.pack.cultures.len().saturating_sub(1),
             self.state.pack.states.len().saturating_sub(1),
             self.state.pack.burgs.len().saturating_sub(1),

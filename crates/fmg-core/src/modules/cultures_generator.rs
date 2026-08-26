@@ -352,7 +352,9 @@ fn expand_cultures(
     let cell_count = pack.cells.len();
     let culture_count = cultures.len().saturating_sub(1); // skip wildlands
 
-    let mut queues: Vec<VecDeque<usize>> = vec![VecDeque::new(); culture_count + 1];
+    let mut queues: Vec<VecDeque<usize>> = (0..=culture_count)
+        .map(|_| VecDeque::with_capacity(64))
+        .collect();
     for (i, culture) in cultures.iter().enumerate() {
         if i == 0 {
             continue;
@@ -370,10 +372,7 @@ fn expand_cultures(
             if culture_idx == 0 {
                 continue; // wildlands don't expand
             }
-            let expansionism = cultures
-                .get(culture_idx)
-                .map(|c| c.expansionism)
-                .unwrap_or(1.0);
+            let expansionism = cultures[culture_idx].expansionism;
             let steps = (expansionism * 10.0) as usize;
 
             for _ in 0..steps {
