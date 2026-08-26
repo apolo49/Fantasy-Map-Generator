@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: **MILESTONE E COMPLETE** — ocean chains, color indices, label poles, notes subsystem. Phase 3 rendering now unblocked.
+> **Last updated**: Phase 3 rendering core COMPLETE (R1-R8). Remaining: R9 COA emblems + chrome (low), R10 determinism policy.
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
@@ -619,3 +619,31 @@ Determinism note: byte parity holds per-device/driver (no cross-vendor GPU guara
 100k digests). All suites green.
 
 **Phase 3 rendering is unblocked.**
+---
+
+## Phase 3 — fmg-render (wgpu) — CORE RENDERING COMPLETE
+
+Commits `d351d202..940b417a`. All 154 tests green.
+
+| Step | Commit | Content |
+|---|---|---|
+| R1 | `d351d202` | offscreen wgpu device + clear pass + PNG readback (sRGB-correct) |
+| R2 | `4d483162` | Scene/Layer/DrawOp model + lyon fill/stroke tessellation + flat-color pipeline |
+| R3 | `cf151cd4` | terrain band layers from grid heights (natural palette gradient) |
+| R4 | `fb34dbc3` | map scene assembly: ocean base + terrain + lake fills |
+| R5+R6 | `4304454e` | state body fills, borders, rivers, routes, burgs |
+| R8-lite | `940b417a` | text placeholder ops + state label positions |
+
+**Remaining for full visual parity:** R9 COA emblem textures + scalebar/compass
+(low priority), glyph atlas for actual text rendering (Phase 4 UI concern),
+and R10 same-device byte parity test.
+
+**Determinism policy**: per-device byte parity holds; cross-vendor NOT
+guaranteed. Golden PNG hashes regenerated only on intentional changes.
+
+### Key architecture notes
+- fmg-render depends on fmg-core (not vice versa)
+- Scene model is pure data: Vec<Layer> of Fill/Stroke/Text ops
+- lyon_tessellation converts paths to triangles; single draw_indexed call
+- sRGB-to-linear conversion applied to all colors matching UnormSrgb target
+- DrawOp::Text carries placement data; glyph rasterization deferred to Phase 4

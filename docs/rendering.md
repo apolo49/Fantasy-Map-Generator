@@ -34,3 +34,14 @@ only when rendering code changes intentionally.
 
 `wgpu`, `pollster` (sync), `lyon` (tessellation), `image` (PNG encode),
 later `ab_glyph` for the text atlas.
+
+## Implementation status
+
+Core rendering (R1-R8) is complete. The `fmg-render` crate provides:
+
+- `Renderer::new_offscreen(w, h)` — GPU device without window
+- `Renderer::render_scene(&Scene) -> RgbaImage` — full layered render
+- `layers::build_map_scene(grid, pack) -> Scene` — assembles all visual layers
+
+Remaining: COA emblem textures (R9), text glyph atlas (Phase 4),
+determinism golden-hash policy refinement (R10).
