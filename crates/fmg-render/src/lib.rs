@@ -7,6 +7,7 @@ use image::RgbaImage;
 use log::warn;
 use wgpu::util::DeviceExt;
 
+pub mod layers;
 pub mod scene;
 pub mod terrain;
 
