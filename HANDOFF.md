@@ -6,7 +6,7 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: **PHASE 3 RENDERING COMPLETE** — wgpu offscreen renderer with all core visual layers, PNG export, determinism verified.
+> **Last updated**: Phase 3 rendering complete + Pack/Cultural perf optimization (Pack 839->116ms, Cultural 1250->387ms).
 >
 > **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
 
