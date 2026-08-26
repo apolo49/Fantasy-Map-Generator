@@ -5,11 +5,9 @@
 
 use delaunator::Point;
 
-use crate::scene::{Layer, Scene};
+use crate::scene::Scene;
 
-const SEA_LEVEL: u8 = 20;
 const OCEAN_BASE: [u8; 4] = [68, 112, 181, 255]; // #4470b5
-const COASTLINE_COLOR: [u8; 4] = [47, 86, 137, 255];
 const LAKE_FILL: [u8; 4] = [138, 180, 218, 255];
 
 /// Build a render-ready scene from grid and pack data.
