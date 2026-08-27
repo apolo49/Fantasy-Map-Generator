@@ -102,12 +102,12 @@ impl Default for GenerationOptions {
             height_exponent: 1.5,
             edge_policy: crate::edge_policy::EdgePolicy::full(),
             calendar: crate::climate::WorldCalendar::earth(),
-            culture_count: 12,
-            state_count: 15,
+            culture_count: 10_000,
+            state_count: 3_000,
             size_variety: 4.0,
             provinces_ratio: 20.0,
             burgs_auto: true,
-            religions_number: 6,
+            religions_number: 200,
             depression_resolution_steps: 250,
         }
     }

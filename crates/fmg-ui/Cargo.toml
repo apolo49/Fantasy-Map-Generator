@@ -1,0 +1,15 @@
+[package]
+name = "fmg-ui"
+version.workspace = true
+edition.workspace = true
+description = "egui-based interactive UI for the fantasy map generator"
+
+[dependencies]
+fmg-core = { path = "../fmg-core" }
+fmg-render = { path = "../fmg-render" }
+eframe = { workspace = true }
+pretty_env_logger = { workspace = true }
+log = { workspace = true }
+image = { workspace = true }
+bytemuck = { workspace = true }
+rfd = "0.15"
