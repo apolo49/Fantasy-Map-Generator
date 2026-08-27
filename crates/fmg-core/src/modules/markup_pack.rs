@@ -40,8 +40,11 @@ pub fn markup_pack(pack: &mut Pack, wrap_x: bool, graph_width: u32, graph_height
     let heights = pack.cells.heights.clone();
 
     let mut features = crate::modules::features::FeatureCollection::new();
-    let mut search_from = 0_usize;
 
+    // Components are discovered by scanning for the next unmarked cell;
+    // the search cursor never needs to rewind since earlier cells are
+    // all marked by construction.
+    let mut search_from = 0_usize;
     while let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) {
         let first_cell = search_from + offset;
         let feature_index = features.len() as u32;
@@ -231,6 +234,26 @@ fn build_feature_outlines(
         };
 
         let outline = connect_vertices(&pack.vertices, starting_vertex as usize, &of_feature);
+
+        if outline.len() < 3 {
+            log::warn!(
+                "feature {feature_index} ({kind:?}): outline has {} vertices, starting_vertex={starting_vertex}, start_cell={start_cell}",
+                outline.len()
+            );
+        }
+
+        if outline.len() >= 3 {
+            // Verify consecutive vertices are adjacent in the Voronoi graph.
+            for pair in outline.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                debug_assert!(
+                    pack.vertices.neighboring_vertices[a].contains(&(b as u32))
+                        || pack.vertices.neighboring_vertices[b].contains(&(a as u32)),
+                    "feature {feature_index}: vertices {a} and {b} are not adjacent"
+                );
+            }
+        }
+
         let polygon: Vec<Point> = outline
             .iter()
             .filter_map(|&vertex| pack.vertices.coordinates.get(vertex).cloned())

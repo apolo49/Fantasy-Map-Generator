@@ -293,12 +293,9 @@ pub fn markup_grid(grid: &mut Grid) {
     let mut features = FeatureCollection::new();
     let heights = grid.cells.heights.clone();
 
-    // Components are discovered by scanning for the next unmarked cell;
-    // the search cursor never needs to rewind since earlier cells are
-    // all marked by construction.
-    let mut search_from = 0_usize;
-    while let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) {
-        let first_cell = search_from + offset;
+    // Components are discovered by scanning for the next unmarked cell,
+    // matching JS featureIds.findIndex(f => f === UNMARKED).
+    while let Some(first_cell) = feature_ids.iter().position(|&id| id == 0) {
         let feature_index = features.len() as u32;
         feature_ids[first_cell] = feature_index;
 
@@ -328,7 +325,6 @@ pub fn markup_grid(grid: &mut Grid) {
 
         let kind = FeatureKind::from_markup(first_is_land, touches_map_edge);
         features.register(kind, first_is_land, touches_map_edge);
-        search_from = first_cell;
     }
 
     expand_distance_field(
@@ -357,6 +353,12 @@ pub fn markup_grid(grid: &mut Grid) {
 /// Starting from `starting_vertex`, repeatedly step to the neighbouring
 /// vertex whose flanking cells disagree about the predicate, closing the
 /// loop when the start is reached again. Returns the walk order.
+///
+/// The boundary decision uses the cells shared by the current and
+/// candidate Voronoi vertices.  In a valid Delaunay triangulation
+/// adjacent Voronoi vertices always share exactly two cells; the
+/// boundary crosses that edge iff exactly one of the two shared cells
+/// matches the predicate.
 pub fn connect_vertices(
     vertices: &crate::cell::Vertices,
     starting_vertex: usize,
@@ -372,50 +374,38 @@ pub fn connect_vertices(
         let current = next;
         chain.push(current);
 
-        // Hook for callers that need to mark visited cells along the
-        // ring; the walk itself only consults the predicate.
-        for &same_cell in &vertices.member_cells[current] {
-            let _ = of_same_type(same_cell as usize);
-        }
-        let member_cells = &vertices.member_cells[current];
-        // Missing flanking cells count as "different type", matching
-        // JS where an undefined element simply fails the predicate.
-        let same = [
-            member_cells
-                .first()
-                .is_some_and(|&c| of_same_type(c as usize)),
-            member_cells
-                .get(1)
-                .is_some_and(|&c| of_same_type(c as usize)),
-            member_cells
-                .get(2)
-                .is_some_and(|&c| of_same_type(c as usize)),
-        ];
+        let current_cells = &vertices.member_cells[current];
         let neighbors = &vertices.neighboring_vertices[current];
 
         let mut candidate = None;
-        for slot in 0..3 {
-            let Some(neighbor_vertex) = neighbors.get(slot).copied() else {
-                continue;
-            };
-            if Some(neighbor_vertex) == previous.map(|p| p as u32) {
+        for &neighbor in neighbors {
+            let neighbor = neighbor as usize;
+            if Some(neighbor) == previous {
                 continue;
             }
-            // Step toward the vertex whose two flanking cells disagree.
-            let (a, b) = match slot {
-                0 => (same[0], same[1]),
-                1 => (same[1], same[2]),
-                _ => (same[0], same[2]),
-            };
-            if a != b {
-                candidate = Some(neighbor_vertex as usize);
+
+            let neighbor_cells = &vertices.member_cells[neighbor];
+            let mut shared_same = false;
+            let mut shared_diff = false;
+            for &sc in current_cells {
+                if neighbor_cells.contains(&sc) {
+                    if of_same_type(sc as usize) {
+                        shared_same = true;
+                    } else {
+                        shared_diff = true;
+                    }
+                }
+            }
+
+            if shared_same && shared_diff {
+                candidate = Some(neighbor);
                 break;
             }
         }
 
         match candidate {
             Some(step) => next = step,
-            None => break, // stuck: ring closed or degenerate corner
+            None => break,
         }
 
         if next >= vertices.member_cells.len() || next == current {
