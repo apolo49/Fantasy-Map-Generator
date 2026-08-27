@@ -6,8 +6,9 @@ description = "Headless fantasy map generation: graph, heightmap, and cultural s
 
 [dependencies]
 fmg-geom = { path = "../fmg-geom" }
-rayon = "1.10"
+rayon = {workspace = true}
 delaunator = { workspace = true }
 log = { workspace = true }
+pretty_env_logger = { workspace = true }
 rand = { workspace = true }
 thiserror = { workspace = true }

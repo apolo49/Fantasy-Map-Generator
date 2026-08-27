@@ -1,15 +1,15 @@
 [package]
 name = "fmg-render"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
 fmg-core = { path = "../fmg-core" }
-log = "0.4"
-delaunator = "1.0"
+pretty_env_logger = { workspace = true }
+log = { workspace = true }
+delaunator = { workspace = true }
 lyon_tessellation = "1"
-wgpu = { version = "24", features = ["wgsl"] }
-wgpu-types = "24"
+eframe = { workspace = true }
 pollster = "0.4"
-image = { version = "0.25", default-features = false, features = ["png"] }
-bytemuck = "1"
+image = { workspace = true, default-features = false, features = ["png"] }
+bytemuck = { workspace = true }

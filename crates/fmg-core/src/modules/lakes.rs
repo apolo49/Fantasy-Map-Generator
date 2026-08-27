@@ -246,8 +246,8 @@ pub fn define_climate_data(
 
         if let Some(feature) = pack.features.get_mut(lake_index) {
             feature.flux = flux as f32;
-            feature.temperature = temperature as f32;
-            feature.evaporation = evaporation as f32;
+            feature.temperature = temperature;
+            feature.evaporation = evaporation;
             // The draining river id is stamped later by drain_water.
             if let Some(lowest) = outlet_cell {
                 let _ = lowest;

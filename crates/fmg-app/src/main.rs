@@ -5,6 +5,7 @@
 //!   --json        machine-readable summary (implies --stats)
 //!   --cells <n>   override coarse cell count
 //!   --seed <hex>  64-char hex seed; omit for fresh entropy
+//!   --window      open interactive window after generation
 
 use fmg_core::app::App;
 
@@ -17,6 +18,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut stats = false;
     let mut json = false;
+    let mut window = false;
     let mut cells: Option<u32> = None;
     let mut seed: Option<[u8; 32]> = None;
     let mut i = 0;
@@ -27,6 +29,7 @@ fn main() {
                 json = true;
                 stats = true;
             }
+            "--window" => window = true,
             "--cells" => {
                 i += 1;
                 cells = args.get(i).and_then(|v| v.parse().ok());
@@ -57,6 +60,11 @@ fn main() {
         app.with_seed(bytes);
     }
     app.generate();
+
+    if window {
+        fmg_ui::run(app);
+        return;
+    }
 
     if stats {
         let summary = summarize(&app);
@@ -146,6 +154,7 @@ fn percent(part: usize, total: usize) -> f64 {
     }
 }
 
+#[allow(clippy::chunks_exact_to_as_chunks)]
 fn parse_seed(hex: &str) -> Option<[u8; 32]> {
     if hex.len() != 64 {
         return None;

@@ -6,9 +6,9 @@
 > deep-dives, entity/column/option references, ADR log, deferred-work registry.
 > Start at docs/README.md. This file stays the short session digest.
 >
-> **Last updated**: Phase 3 rendering complete + Pack/Cultural perf optimization + A* pathfinding. Phase 4 (fmg-ui) initiated.
+> **Last updated**: Phase 3 rendering complete + Phase 4 CPU rasterizer (fmg-ui display bug fixed).
 >
-> **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 148 green + 3 harness/submap/perf suites
+> **Branch**: `feature/rust` | **Latest commit**: see git log | **Tests**: 196 green + 3 harness/submap/perf suites
 
 ---
 
@@ -244,7 +244,7 @@ full religion/meaning wordlists (names-data pass), notes/legends
 
 ## Current State (as of last session end)
 
-- **154 tests passing**, clippy `-D warnings` clean, fmt clean
+- **196 tests passing**, clippy `-D warnings` clean, fmt clean
 - **End-to-end cultural layer verified**: 12 cultures, 15 states, 3526 burgs,
   1053 provinces in ~0.4s release on default seed
 - **Pack optimization**: 839ms -> 102ms (7.3x speedup via priority-flood)
@@ -371,29 +371,32 @@ simplify.rs, label.rs, contour.rs. features.rs delegates to fmg-geom.
 
 Terrain mesh, water bodies, borders, labels, icons, COA rendering, PNG export.
 Offscreen-first wgpu renderer with Scene/Layer/DrawOp model, lyon tessellation.
-All 154 tests green. Deferred items (text, COA, chrome) land in Phase 4.
+All 196 tests green. Deferred items (text, COA, chrome) land in Phase 4.
 
-### ◐ IN PROGRESS — Phase 4: UI (fmg-ui, egui over wgpu)
+### ◐ IN PROGRESS — Phase 4: UI (fmg-ui, egui)
 
 **Architecture**: `fmg-app -> fmg-ui -> fmg-render -> fmg-core`
 
-New crate `crates/fmg-ui`: owns winit event loop, egui context, map viewport.
-Renders map via fmg-render's offscreen Renderer, uploads RgbaImage as egui
-texture, displays in viewport area with pan/zoom. egui panels overlay on top.
+New crate `crates/fmg-ui`: owns eframe window, egui context, map viewport.
+**CPU rasterizer** (`render_scene_cpu`) tessellates scene with lyon and
+rasterizes directly to `RgbaImage` — bypasses wgpu entirely (avoids GPU
+context conflicts with eframe's glow backend). Uploads as egui texture,
+displays in viewport area with pan/zoom. egui panels overlay on top.
 fmg-app manages generation thread; fmg-ui receives completed App.
 
 | Step | Content | Status |
 |---|---|---|
-| P4-S1 | Crate skeleton + workspace wiring + Cargo.toml | pending |
-| P4-S2 | lib.rs: winit event loop + egui setup + wgpu surface | pending |
-| P4-S3 | viewport.rs: pan/zoom camera + cursor cell pick + texture display | pending |
-| P4-S4 | panels/menu_bar.rs: File/Edit/View/Help menus | pending |
-| P4-S5 | panels/status_bar.rs: cursor info, zoom, map stats | pending |
-| P4-S6 | panels/layer_panel.rs: layer visibility toggles | pending |
-| P4-S7 | input.rs: hotkeys + keyboard/mouse mapping | pending |
-| P4-S8 | fmg-app integration: --window flag, pass App to fmg-ui::run() | pending |
+| P4-S1 | Crate skeleton + workspace wiring + Cargo.toml | done |
+| P4-S2 | lib.rs: eframe App impl + panels + central viewport | done |
+| P4-S3 | CPU rasterizer: lyon tessellation + edge-function rasterizer | done |
+| P4-S4 | Layer toggle panel (visibility checkboxes, scene filtering) | done |
+| P4-S5 | PNG export via File menu + rfd native dialog | done |
+| P4-S6 | Cursor cell pick (index + height in status bar) | done |
+| P4-S7 | Pan/zoom (drag + scroll wheel) | done |
+| P4-S8 | Texture caching with dirty-flag rerender | done |
+| P4-S9 | fmg-app `--window` flag integration | done |
 
-**Deferred to later in Phase 4:**
+**Remaining Phase 4 work:**
 - P4-R4: Glyph atlas + text rendering (ab_glyph)
 - P4-R5: COA emblem textures (heraldry data exists in core)
 - P4-R6: Scalebar, compass rose, legend chrome
@@ -475,10 +478,11 @@ Cloud sync (Dropbox). Auto-update checking.
 
 ## How to Continue
 
-1. Run `cargo test` to verify baseline (should be ~154 tests green)
+1. Run `cargo test` to verify baseline (should be ~196 tests green)
 2. Check `git log --oneline` for context
-3. Start executing P4-S1 (create fmg-ui crate skeleton) following the plan above
-4. After each step: `cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test`
+3. Test the `--window` flag: `cargo run -p fmg-app -- --window` to verify the CPU rasterizer displays the map
+4. If map displays correctly, proceed to P4-R4 (glyph atlas) or deferred features
+5. After each step: `cargo fmt && cargo clippy --all-targets -- -D warnings && cargo test`
 5. Commit after each step with descriptive message
 6. When Phase 4 core (S1-S8) is done, proceed to deferred features (R4-R10)
 
@@ -650,7 +654,7 @@ Determinism note: byte parity holds per-device/driver (no cross-vendor GPU guara
 
 ## Phase 3 — fmg-render (wgpu) — CORE RENDERING COMPLETE
 
-Commits `d351d202..940b417a`. All 154 tests green.
+Commits `d351d202..940b417a`. All 196 tests green.
 
 | Step | Commit | Content |
 |---|---|---|

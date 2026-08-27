@@ -2,29 +2,34 @@
 resolver = "2"
 members = ["crates/fmg-geom",
                 "crates/fmg-core", "crates/fmg-app",
-                "crates/fmg-render"]
+                "crates/fmg-render", "crates/fmg-ui"]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 
 [workspace.dependencies]
+bytemuck = "1"
 delaunator = "1.0.2"
 geo-types = "0.7.17"
 log = "0.4"
 pretty_env_logger = "0.5"
 rand = "0.9.2"
+rayon = { version = "1.10" }
 rgb = "0.8.52"
 rust_decimal = { version = "1.37.2", features = ["macros"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 thiserror = "2.0"
+eframe = { version="0.36.1", features = ["persistence"] }
+image = { version = "0.25" }
+
 
 [profile.release]
 opt-level = 3          # Maximum speed optimizations (default)
 lto = "fat"            # Enable Link-Time Optimization across all crates
 codegen-units = 1      # Reduce number of codegen units to increase optimization power
-panic = "abort"        # Remove unwinding logic to shrink size and speed up panics
+panic = "unwind"       # Required for catch_unwind safety nets in tessellation
 strip = true           # Strip symbols and debug info from the binary
 debug = "line-tables-only"
 

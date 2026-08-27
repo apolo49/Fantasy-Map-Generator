@@ -171,15 +171,13 @@ impl NameGenerator {
                 let ends_vowel = name.chars().next_back().is_some_and(is_vowel);
                 return if ends_vowel { name } else { format!("{name}u") };
             }
-            18 => {
-                if chance(0.4, rng) {
-                    return match name.chars().next() {
-                        Some(first) if is_vowel(first.to_ascii_lowercase()) => {
-                            format!("Al{}", name.to_lowercase())
-                        }
-                        _ => format!("Al {name}"),
-                    };
-                }
+            18 if chance(0.4, rng) => {
+                return match name.chars().next() {
+                    Some(first) if is_vowel(first.to_ascii_lowercase()) => {
+                        format!("Al{}", name.to_lowercase())
+                    }
+                    _ => format!("Al {name}"),
+                };
             }
             _ => {}
         }

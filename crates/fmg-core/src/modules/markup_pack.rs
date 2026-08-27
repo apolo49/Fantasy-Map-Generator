@@ -42,10 +42,7 @@ pub fn markup_pack(pack: &mut Pack, wrap_x: bool, graph_width: u32, graph_height
     let mut features = crate::modules::features::FeatureCollection::new();
     let mut search_from = 0_usize;
 
-    loop {
-        let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) else {
-            break;
-        };
+    while let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) {
         let first_cell = search_from + offset;
         let feature_index = features.len() as u32;
         feature_ids[first_cell] = feature_index;

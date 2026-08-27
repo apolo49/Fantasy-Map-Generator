@@ -297,10 +297,7 @@ pub fn markup_grid(grid: &mut Grid) {
     // the search cursor never needs to rewind since earlier cells are
     // all marked by construction.
     let mut search_from = 0_usize;
-    loop {
-        let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) else {
-            break;
-        };
+    while let Some(offset) = feature_ids[search_from..].iter().position(|&id| id == 0) {
         let first_cell = search_from + offset;
         let feature_index = features.len() as u32;
         feature_ids[first_cell] = feature_index;

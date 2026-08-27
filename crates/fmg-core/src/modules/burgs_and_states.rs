@@ -332,9 +332,9 @@ fn expand_states(pack: &mut Pack, capital_cells: &[usize], states: &[State]) {
     let cell_count = pack.cells.len();
 
     // Reset state assignment except capitals.
-    for cell_id in 0..cell_count {
+    for (cell_id, state_id) in pack.cells.state_ids.iter_mut().enumerate().take(cell_count) {
         if !capital_cells.contains(&cell_id) {
-            pack.cells.state_ids[cell_id] = 0;
+            *state_id = 0;
         }
     }
 

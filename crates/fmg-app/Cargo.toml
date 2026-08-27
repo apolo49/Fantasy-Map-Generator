@@ -6,5 +6,6 @@ description = "Native entry point driving the fantasy map generator"
 
 [dependencies]
 fmg-core = { path = "../fmg-core" }
+fmg-ui = { path = "../fmg-ui" }
 log = { workspace = true }
 pretty_env_logger = { workspace = true }

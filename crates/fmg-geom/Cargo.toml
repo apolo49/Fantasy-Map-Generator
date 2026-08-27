@@ -1,7 +1,9 @@
 [package]
 name = "fmg-geom"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-delaunator = "1.0"
+pretty_env_logger = { workspace = true }
+log = { workspace = true }
+delaunator = { workspace = true }
